@@ -1,0 +1,42 @@
+[
+  {
+    "modelName": "Random Forest",
+    "taskType": "DETECTION",
+    "accuracy": 0.9713,
+    "precision": 0.9756,
+    "recall": 0.9713,
+    "f1Score": 0.9721,
+    "attackRecall": 1.0,
+    "trainedAt": "2026-11-23T13:42:56.079660+00:00"
+  },
+  {
+    "modelName": "Decision Tree",
+    "taskType": "DETECTION",
+    "accuracy": 0.9658,
+    "precision": 0.9707,
+    "recall": 0.9658,
+    "f1Score": 0.9673,
+    "attackRecall": 1.0,
+    "trainedAt": "2026-11-23T13:42:56.079660+00:00"
+  },
+  {
+    "modelName": "MLP Neural Network",
+    "taskType": "DETECTION",
+    "accuracy": 0.9677,
+    "precision": 0.9672,
+    "recall": 0.9677,
+    "f1Score": 0.9656,
+    "attackRecall": 0.9921,
+    "trainedAt": "2026-11-23T13:42:56.079660+00:00"
+  },
+  {
+    "modelName": "GRU Forecaster",
+    "taskType": "FORECASTING",
+    "accuracy": 0.9894,
+    "precision": 0.991,
+    "recall": 0.9983,
+    "f1Score": 0.9947,
+    "rocAuc": 0.952,
+    "trainedAt": "2026-11-23T13:49:42.863727+00:00"
+  }
+]

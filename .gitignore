@@ -1,0 +1,27 @@
+# React
+node_modules/
+dist/
+build/
+
+# Spring Boot
+target/
+*.class
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,34 @@
+{
+  "feature_cols": [
+    "PROTOCOL",
+    "L4_SRC_PORT",
+    "L4_DST_PORT",
+    "FLOW_DURATION_MILLISECONDS",
+    "IN_BYTES",
+    "OUT_BYTES",
+    "IN_PKTS",
+    "OUT_PKTS",
+    "TCP_FLAGS",
+    "CLIENT_TCP_FLAGS",
+    "SERVER_TCP_FLAGS",
+    "SRC_TO_DST_IAT_AVG",
+    "DST_TO_SRC_IAT_AVG",
+    "LONGEST_FLOW_PKT",
+    "SHORTEST_FLOW_PKT"
+  ],
+  "timestamp_col": "FLOW_START_MILLISECONDS",
+  "label_col": "Label",
+  "attack_col": "Attack",
+  "attack_classes": [
+    "Analysis",
+    "Backdoor",
+    "Benign",
+    "DoS",
+    "Exploits",
+    "Fuzzers",
+    "Generic",
+    "Reconnaissance",
+    "Shellcode",
+    "Worms"
+  ]
+}
