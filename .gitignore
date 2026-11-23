@@ -1,27 +1,23 @@
-# React
-node_modules/
-dist/
-build/
+# Java / Maven
+**/target/
 
-# Spring Boot
-target/
-*.class
+# IntelliJ
+.idea/
+*.iml
 
 # Python
-venv/
-.venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
 
-# Environment files
+# Processed datasets
+ml-service/data/processed/*.pkl
+
+# Environment variables
 .env
 .env.*
-!.env.example
 
-# IDE
-.idea/
-.vscode/
-
-# OS
-.DS_Store
-Thumbs.db
+# Node
+node_modules/
+dist/
