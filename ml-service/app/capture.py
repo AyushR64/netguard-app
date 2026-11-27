@@ -1,13 +1,130 @@
+import ctypes
+import os
+import sys
 import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import psutil
 from nfstream import NFStreamer
+from nfstream.streamer import is_interface
 
 from app.inference import InferenceEngine
 from app.webhook_client import WebhookClient
 from app.window_buffer import RollingWindowBuffer
+
+
+class _PcapIf(ctypes.Structure):
+    pass
+
+
+_PcapIf._fields_ = [
+    ("next", ctypes.POINTER(_PcapIf)),
+    ("name", ctypes.c_char_p),
+    ("description", ctypes.c_char_p),
+    ("addresses", ctypes.c_void_p),
+    ("flags", ctypes.c_uint32),
+]
+
+
+def _lookup_windows_friendly_name(dev_name: str) -> str:
+    """Resolve a Windows Npcap GUID to its friendly adapter name (e.g., Wi-Fi)."""
+    if sys.platform != "win32":
+        return ""
+    start = dev_name.find("{")
+    end = dev_name.find("}")
+    if start == -1 or end == -1 or end <= start:
+        return ""
+
+    guid = dev_name[start : end + 1]
+    reg_path = (
+        r"SYSTEM\CurrentControlSet\Control\Network"
+        r"\{4D36E972-E325-11CE-BFC1-08002BE10318}"
+        f"\\{guid}\\Connection"
+    )
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, reg_path) as key:
+            val, _ = winreg.QueryValueEx(key, "Name")
+            return str(val)
+    except Exception:
+        return ""
+
+
+def _discover_windows_interfaces() -> Dict[str, str]:
+    """Query Npcap's wpcap.dll directly and map readable labels to NFStream-valid sources."""
+    mapping: Dict[str, str] = {}
+    if sys.platform != "win32":
+        return mapping
+
+    npcap_dir = r"C:\Windows\System32\Npcap"
+    if os.path.isdir(npcap_dir) and hasattr(os, "add_dll_directory"):
+        try:
+            os.add_dll_directory(npcap_dir)
+        except Exception:
+            pass
+
+    wpcap = None
+    for dll_path in (os.path.join(npcap_dir, "wpcap.dll"), "wpcap.dll"):
+        try:
+            wpcap = ctypes.CDLL(dll_path)
+            break
+        except OSError:
+            continue
+
+    if wpcap is None:
+        return mapping
+
+    wpcap.pcap_findalldevs.argtypes = [ctypes.POINTER(ctypes.POINTER(_PcapIf)), ctypes.c_char_p]
+    wpcap.pcap_findalldevs.restype = ctypes.c_int
+    wpcap.pcap_freealldevs.argtypes = [ctypes.POINTER(_PcapIf)]
+    wpcap.pcap_freealldevs.restype = None
+
+    alldevs = ctypes.POINTER(_PcapIf)()
+    errbuf = ctypes.create_string_buffer(256)
+
+    if wpcap.pcap_findalldevs(ctypes.byref(alldevs), errbuf) != 0:
+        return mapping
+
+    try:
+        curr = alldevs
+        while curr:
+            node = curr.contents
+            dev_name = node.name.decode("utf-8", errors="ignore") if node.name else ""
+            dev_desc = node.description.decode("utf-8", errors="ignore") if node.description else ""
+            friendly = _lookup_windows_friendly_name(dev_name)
+
+            valid_source = None
+            for candidate in (dev_name, dev_desc, friendly):
+                if candidate:
+                    try:
+                        matched = is_interface(candidate)
+                        if matched:
+                            valid_source = matched
+                            break
+                    except Exception:
+                        pass
+
+            if valid_source:
+                if friendly and dev_desc and friendly.lower() not in dev_desc.lower():
+                    label = f"{friendly} ({dev_desc})"
+                elif friendly:
+                    label = friendly
+                elif dev_desc:
+                    label = dev_desc
+                else:
+                    label = dev_name
+
+                if label not in mapping:
+                    mapping[label] = valid_source
+
+            curr = node.next
+    finally:
+        if alldevs:
+            wpcap.pcap_freealldevs(alldevs)
+
+    return mapping
 
 
 def _build_tcp_flags(flow: Any, prefix: str) -> int:
@@ -57,19 +174,41 @@ class LiveCaptureManager:
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._interface_map: Dict[str, str] = {}
         self.running = False
         self.active_interface: Optional[str] = None
         self.flows_captured = 0
         self.attacks_detected = 0
         self.last_error: Optional[str] = None
 
-    @staticmethod
-    def list_interfaces() -> List[str]:
-        return list(psutil.net_if_addrs().keys())
+    def list_interfaces(self) -> List[str]:
+        discovered = _discover_windows_interfaces()
+        if not discovered:
+            for name in psutil.net_if_addrs().keys():
+                try:
+                    matched = is_interface(name)
+                    if matched:
+                        discovered[name] = matched
+                except Exception:
+                    pass
+
+        if discovered:
+            self._interface_map = discovered
+            return list(discovered.keys())
+
+        # Fallback if terminal is not running as Administrator
+        fallback = list(psutil.net_if_addrs().keys())
+        self._interface_map = {name: name for name in fallback}
+        return fallback
 
     def start(self, interface: str) -> Dict[str, Any]:
         if self.running:
             return {"status": "already_running", "interface": self.active_interface}
+
+        if not self._interface_map:
+            self.list_interfaces()
+
+        resolved_source = self._interface_map.get(interface, interface)
 
         self._stop_event.clear()
         self.active_interface = interface
@@ -79,9 +218,11 @@ class LiveCaptureManager:
         self.running = True
 
         self.window_buffer.start()
-        self._thread = threading.Thread(target=self._capture_loop, args=(interface,), daemon=True)
+        self._thread = threading.Thread(
+            target=self._capture_loop, args=(resolved_source,), daemon=True
+        )
         self._thread.start()
-        return {"status": "started", "interface": interface}
+        return {"status": "started", "interface": interface, "resolvedSource": resolved_source}
 
     def stop(self) -> Dict[str, Any]:
         if not self.running:
@@ -106,14 +247,15 @@ class LiveCaptureManager:
             "latestForecast": self.window_buffer.latest_forecast,
         }
 
-    def _capture_loop(self, interface: str) -> None:
+    def _capture_loop(self, source: str) -> None:
         try:
             streamer = NFStreamer(
-                source=interface,
+                source=source,
                 promiscuous_mode=True,
                 idle_timeout=5,
                 active_timeout=15,
                 statistical_analysis=True,
+                n_meters=1,
             )
 
             for flow in streamer:

@@ -69,7 +69,7 @@ class InferenceEngine:
         self.forecaster.load_state_dict(ckpt["state_dict"])
         self.forecaster.eval()
 
-    def predict_flow(self, flow_features: Dict[str, float]) -> Dict[str, Any]:
+    def predict_flow(self, flow_features: Dict[str, float], min_attack_confidence: float = 0.70) -> Dict[str, Any]:
         """Track A: Classify a single live bidirectional flow."""
         vec = np.array(
             [[float(flow_features.get(col, 0.0)) for col in self.feature_cols]],
@@ -83,6 +83,12 @@ class InferenceEngine:
         category = str(self.label_encoder.inverse_transform([pred_idx])[0])
         confidence = float(probs[pred_idx])
         is_attack = category.lower() != "benign"
+
+        # Ignore uncertain live predictions caused by modern HTTPS/IPv6 domain shift
+        if is_attack and confidence < min_attack_confidence:
+            category = "Benign"
+            is_attack = False
+            confidence = round(1.0 - confidence, 4)
 
         return {
             "isAttack": is_attack,
@@ -115,7 +121,6 @@ class InferenceEngine:
         normal_rows = total_rows - attack_rows
         avg_confidence = float(confidences.mean()) if total_rows > 0 else 0.0
 
-        # Optional IP columns if present in CSV
         src_ip_col = lookup.get("IPV4_SRC_ADDR")
         dst_ip_col = lookup.get("IPV4_DST_ADDR")
 
@@ -152,14 +157,13 @@ class InferenceEngine:
         """Track B: Forecast attack probability over the upcoming 30 seconds from a (12, 10) window."""
         clean_windows = np.nan_to_num(raw_windows.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         scaled = self.window_scaler.transform(clean_windows)
-        tensor = torch.from_numpy(scaled).unsqueeze(0)  # shape: (1, 12, 10)
+        tensor = torch.from_numpy(scaled).unsqueeze(0)
 
         with torch.no_grad():
             risk_logit, cat_logits = self.forecaster(tensor)
             attack_prob = float(torch.sigmoid(risk_logit).item())
             cat_probs = torch.softmax(cat_logits, dim=-1).squeeze(0).numpy()
 
-        # Pick highest-probability non-Benign attack category if risk is elevated
         if attack_prob >= 0.40:
             non_benign_probs = cat_probs.copy()
             non_benign_probs[self.benign_index] = -1.0
