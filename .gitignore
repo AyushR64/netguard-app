@@ -21,3 +21,13 @@ ml-service/data/processed/*.pkl
 # Node
 node_modules/
 dist/
+
+# VS Code
+.vscode/
+
+# ML datasets
+ml-service/data/
+
+# Model-generated files
+ml-service/artifacts/*.joblib
+ml-service/artifacts/*.pt
