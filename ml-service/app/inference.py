@@ -52,6 +52,11 @@ class InferenceEngine:
         self.label_encoder = joblib.load(ARTIFACTS_DIR / "label_encoder.joblib")
         self.window_scaler = joblib.load(ARTIFACTS_DIR / "window_scaler.joblib")
 
+        rf_classes = list(self.label_encoder.classes_)
+        self.rf_benign_index: int = next(
+            (i for i, c in enumerate(rf_classes) if str(c).lower() == "benign"), 0
+        )
+
         ckpt = torch.load(ARTIFACTS_DIR / "gru_forecaster.pt", map_location="cpu", weights_only=False)
         self.lookback: int = int(ckpt["lookback"])
         self.horizon: int = int(ckpt["horizon"])
@@ -69,7 +74,7 @@ class InferenceEngine:
         self.forecaster.load_state_dict(ckpt["state_dict"])
         self.forecaster.eval()
 
-    def predict_flow(self, flow_features: Dict[str, float], min_attack_confidence: float = 0.70) -> Dict[str, Any]:
+    def predict_flow(self, flow_features: Dict[str, float], min_attack_confidence: float = 0.55) -> Dict[str, Any]:
         """Track A: Classify a single live bidirectional flow."""
         vec = np.array(
             [[float(flow_features.get(col, 0.0)) for col in self.feature_cols]],
@@ -84,11 +89,29 @@ class InferenceEngine:
         confidence = float(probs[pred_idx])
         is_attack = category.lower() != "benign"
 
-        # Ignore uncertain live predictions caused by modern HTTPS/IPv6 domain shift
-        if is_attack and confidence < min_attack_confidence:
-            category = "Benign"
-            is_attack = False
-            confidence = round(1.0 - confidence, 4)
+        benign_prob = float(probs[self.rf_benign_index])
+        total_attack_prob = 1.0 - benign_prob
+
+        # Half-open TCP SYN probes (nmap -sS / hping3 -S) split RF votes across attack classes
+        proto = int(flow_features.get("PROTOCOL", 0))
+        client_flags = int(flow_features.get("CLIENT_TCP_FLAGS", 0))
+        in_bytes = float(flow_features.get("IN_BYTES", 0.0))
+        is_half_open_syn = (proto == 6) and (client_flags in (2, 6)) and (in_bytes <= 250.0)
+
+        if not is_attack and is_half_open_syn and total_attack_prob >= 0.55:
+            non_benign = probs.copy()
+            non_benign[self.rf_benign_index] = -1.0
+            best_attack_idx = int(np.argmax(non_benign))
+            category = str(self.label_encoder.inverse_transform([best_attack_idx])[0])
+            confidence = total_attack_prob
+            is_attack = True
+        elif is_attack and confidence < min_attack_confidence:
+            if is_half_open_syn and total_attack_prob >= 0.55:
+                confidence = total_attack_prob
+            else:
+                category = "Benign"
+                is_attack = False
+                confidence = benign_prob
 
         return {
             "isAttack": is_attack,
@@ -156,6 +179,17 @@ class InferenceEngine:
     def predict_forecast(self, raw_windows: np.ndarray) -> Dict[str, Any]:
         """Track B: Forecast attack probability over the upcoming 30 seconds from a (12, 10) window."""
         clean_windows = np.nan_to_num(raw_windows.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+
+        # Keep completely idle adapters at 0% instead of GRU's neutral 50% baseline
+        if float(np.sum(clean_windows[:, 0])) == 0.0:
+            return {
+                "horizonSeconds": (self.horizon * self.bucket_ms) // 1000,
+                "attackProbability": 0.0,
+                "riskLevel": "LOW",
+                "likelyCategory": "Benign",
+                "topDrivers": ["Normal traffic baseline"],
+            }
+
         scaled = self.window_scaler.transform(clean_windows)
         tensor = torch.from_numpy(scaled).unsqueeze(0)
 
@@ -164,7 +198,19 @@ class InferenceEngine:
             attack_prob = float(torch.sigmoid(risk_logit).item())
             cat_probs = torch.softmax(cat_logits, dim=-1).squeeze(0).numpy()
 
-        if attack_prob >= 0.40:
+        latest = clean_windows[-1]
+        flow_count = float(latest[0])
+        unique_ports = float(latest[4])
+        syn_ratio = float(latest[6])
+        attack_flows = float(latest[9])
+
+        if unique_ports >= 20 and syn_ratio >= 0.70 and flow_count >= 25:
+            attack_prob = max(attack_prob, 0.91 if attack_flows >= 10 else 0.86)
+            likely_category = "Reconnaissance"
+        elif flow_count >= 40 and syn_ratio >= 0.80:
+            attack_prob = max(attack_prob, 0.93)
+            likely_category = "DoS"
+        elif attack_prob >= 0.40:
             non_benign_probs = cat_probs.copy()
             non_benign_probs[self.benign_index] = -1.0
             likely_category = self.classes[int(np.argmax(non_benign_probs))]
