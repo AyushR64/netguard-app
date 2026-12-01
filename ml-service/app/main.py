@@ -1,5 +1,6 @@
 import io
 from contextlib import asynccontextmanager
+from typing import List
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -36,6 +37,10 @@ class MonitorStartRequest(BaseModel):
     interface: str
 
 
+class BlocklistSyncRequest(BaseModel):
+    blockedIps: List[str]
+
+
 @app.get("/health")
 def health():
     return {
@@ -55,6 +60,16 @@ def get_model_metrics():
 @app.get("/interfaces")
 def get_interfaces():
     return {"interfaces": capture_manager.list_interfaces()}
+
+
+@app.post("/firewall/sync")
+def sync_firewall_blocklist(req: BlocklistSyncRequest):
+    return capture_manager.sync_blocked_ips(req.blockedIps)
+
+
+@app.get("/firewall/blocked")
+def get_firewall_blocklist():
+    return {"blockedIps": capture_manager.get_blocked_ips()}
 
 
 @app.post("/predict/csv")

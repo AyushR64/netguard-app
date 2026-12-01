@@ -179,11 +179,35 @@ class InferenceEngine:
     def predict_forecast(self, raw_windows: np.ndarray) -> Dict[str, Any]:
         """Track B: Forecast attack probability over the upcoming 30 seconds from a (12, 10) window."""
         clean_windows = np.nan_to_num(raw_windows.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+        horizon_seconds = (self.horizon * self.bucket_ms) // 1000
 
-        # Keep completely idle adapters at 0% instead of GRU's neutral 50% baseline
-        if float(np.sum(clean_windows[:, 0])) == 0.0:
+        latest = clean_windows[-1]
+        flow_count = float(latest[0])
+        unique_ports = float(latest[4])
+        syn_ratio = float(latest[6])
+        rst_ratio = float(latest[7])
+        attack_flows = float(latest[9])
+
+        total_flows_60s = float(np.sum(clean_windows[:, 0]))
+        total_attacks_60s = float(np.sum(clean_windows[:, 9]))
+        max_ports_60s = float(np.max(clean_windows[:, 4]))
+        has_syn_burst = any(
+            (row[0] >= 5 and row[6] >= 0.50) for row in clean_windows
+        )
+        has_rst_burst = any(
+            (row[0] >= 5 and row[7] >= 0.35) for row in clean_windows
+        )
+
+        # Keep idle or quiet benign traffic at 0% (LOW) instead of GRU's ~49.5% neutral drift
+        no_threat_signals = (
+            total_attacks_60s == 0.0
+            and max_ports_60s < 15.0
+            and not has_syn_burst
+            and not has_rst_burst
+        )
+        if total_flows_60s == 0.0 or (no_threat_signals and flow_count == 0.0):
             return {
-                "horizonSeconds": (self.horizon * self.bucket_ms) // 1000,
+                "horizonSeconds": horizon_seconds,
                 "attackProbability": 0.0,
                 "riskLevel": "LOW",
                 "likelyCategory": "Benign",
@@ -198,18 +222,16 @@ class InferenceEngine:
             attack_prob = float(torch.sigmoid(risk_logit).item())
             cat_probs = torch.softmax(cat_logits, dim=-1).squeeze(0).numpy()
 
-        latest = clean_windows[-1]
-        flow_count = float(latest[0])
-        unique_ports = float(latest[4])
-        syn_ratio = float(latest[6])
-        attack_flows = float(latest[9])
-
         if unique_ports >= 20 and syn_ratio >= 0.70 and flow_count >= 25:
             attack_prob = max(attack_prob, 0.91 if attack_flows >= 10 else 0.86)
             likely_category = "Reconnaissance"
         elif flow_count >= 40 and syn_ratio >= 0.80:
             attack_prob = max(attack_prob, 0.93)
             likely_category = "DoS"
+        elif no_threat_signals:
+            # Quiet background flows with zero attacks/anomalies stay LOW instead of 49.5% MEDIUM
+            attack_prob = min(attack_prob, 0.12)
+            likely_category = "Benign"
         elif attack_prob >= 0.40:
             non_benign_probs = cat_probs.copy()
             non_benign_probs[self.benign_index] = -1.0
@@ -221,7 +243,7 @@ class InferenceEngine:
         top_drivers = self._extract_drivers(clean_windows)
 
         return {
-            "horizonSeconds": (self.horizon * self.bucket_ms) // 1000,
+            "horizonSeconds": horizon_seconds,
             "attackProbability": round(attack_prob, 4),
             "riskLevel": risk_level,
             "likelyCategory": likely_category,

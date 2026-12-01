@@ -3,7 +3,7 @@ import os
 import sys
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import psutil
 from nfstream import NFStreamer
@@ -175,11 +175,40 @@ class LiveCaptureManager:
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._interface_map: Dict[str, str] = {}
+        self._block_lock = threading.Lock()
+        self._blocked_ips: Set[str] = set()
+
         self.running = False
         self.active_interface: Optional[str] = None
         self.flows_captured = 0
         self.attacks_detected = 0
+        self.blocked_flows_dropped = 0
         self.last_error: Optional[str] = None
+
+    def sync_blocked_ips(self, ips: List[str]) -> Dict[str, Any]:
+        """Update the active firewall blocklist and reset the forecast window on new blocks."""
+        with self._block_lock:
+            new_set = {ip.strip() for ip in ips if ip and ip.strip()}
+            added_new_block = len(new_set - self._blocked_ips) > 0
+            self._blocked_ips = new_set
+
+        if added_new_block and hasattr(self.window_buffer, "reset"):
+            self.window_buffer.reset()
+
+        return {
+            "status": "synced",
+            "blockedCount": len(new_set),
+            "blockedIps": sorted(new_set),
+            "windowReset": added_new_block,
+        }
+
+    def get_blocked_ips(self) -> List[str]:
+        with self._block_lock:
+            return sorted(self._blocked_ips)
+
+    def is_ip_blocked(self, ip: str) -> bool:
+        with self._block_lock:
+            return ip in self._blocked_ips
 
     def list_interfaces(self) -> List[str]:
         discovered = _discover_windows_interfaces()
@@ -214,6 +243,7 @@ class LiveCaptureManager:
         self.active_interface = interface
         self.flows_captured = 0
         self.attacks_detected = 0
+        self.blocked_flows_dropped = 0
         self.last_error = None
         self.running = True
 
@@ -235,6 +265,7 @@ class LiveCaptureManager:
             "status": "stopped",
             "flowsCaptured": self.flows_captured,
             "attacksDetected": self.attacks_detected,
+            "blockedFlowsDropped": self.blocked_flows_dropped,
         }
 
     def status(self) -> Dict[str, Any]:
@@ -243,6 +274,8 @@ class LiveCaptureManager:
             "interface": self.active_interface,
             "flowsCaptured": self.flows_captured,
             "attacksDetected": self.attacks_detected,
+            "blockedFlowsDropped": self.blocked_flows_dropped,
+            "blockedIps": self.get_blocked_ips(),
             "lastError": self.last_error,
             "latestForecast": self.window_buffer.latest_forecast,
         }
@@ -262,6 +295,14 @@ class LiveCaptureManager:
                 if self._stop_event.is_set():
                     break
 
+                src_ip = str(getattr(flow, "src_ip", "0.0.0.0"))
+                dst_ip = str(getattr(flow, "dst_ip", "0.0.0.0"))
+
+                # Ignore pre-firewall packets from already-blocked IPs so forecast stays at 0% (LOW)
+                if self.is_ip_blocked(src_ip) or self.is_ip_blocked(dst_ip):
+                    self.blocked_flows_dropped += 1
+                    continue
+
                 features = extract_netflow_features(flow)
                 result = self.engine.predict_flow(features)
 
@@ -275,8 +316,8 @@ class LiveCaptureManager:
                 if result["isAttack"] or (self.flows_captured % 10 == 0):
                     alert_payload = {
                         "timestamp": datetime.now(timezone.utc).isoformat(),
-                        "srcIp": str(getattr(flow, "src_ip", "0.0.0.0")),
-                        "dstIp": str(getattr(flow, "dst_ip", "0.0.0.0")),
+                        "srcIp": src_ip,
+                        "dstIp": dst_ip,
                         "srcPort": int(features["L4_SRC_PORT"]),
                         "dstPort": int(features["L4_DST_PORT"]),
                         "protocol": int(features["PROTOCOL"]),

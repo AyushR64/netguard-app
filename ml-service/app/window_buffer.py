@@ -36,6 +36,37 @@ class RollingWindowBuffer:
         self._iat_sum = 0.0
         self._attack_count = 0
 
+    def reset(self) -> None:
+        """Clear accumulated attack windows after an IP is blocked and drop forecast to 0% (LOW)."""
+        with self._lock:
+            self._history.clear()
+            self._reset_current_bucket()
+            is_running = (
+                self._timer_thread is not None
+                and self._timer_thread.is_alive()
+                and not self._stop_event.is_set()
+            )
+
+        if is_running:
+            payload = {
+                "windowEndTime": datetime.now(timezone.utc).isoformat(),
+                "horizonSeconds": (self.engine.horizon * self.engine.bucket_ms) // 1000,
+                "attackProbability": 0.0,
+                "riskLevel": "LOW",
+                "likelyCategory": "Benign",
+                "windowStats": {
+                    "flowCount": 0,
+                    "totalBytes": 0,
+                    "uniqueDstPorts": 0,
+                    "synRatio": 0.0,
+                    "rstRatio": 0.0,
+                    "detectedAnomalies": 0,
+                },
+                "topDrivers": ["Threat IP blocked — normal traffic baseline restored"],
+            }
+            self.latest_forecast = payload
+            self.webhook.send_forecast(payload)
+
     def add_flow(self, features: Dict[str, float], is_attack: bool) -> None:
         with self._lock:
             self._flow_count += 1

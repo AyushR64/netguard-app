@@ -34,16 +34,25 @@ export default function LiveMonitor() {
   const [alerts, setAlerts] = useState([]);
   const [forecastSeries, setForecastSeries] = useState([]);
   const [latestForecast, setLatestForecast] = useState(null);
+  const [blockedIps, setBlockedIps] = useState(() => new Set());
+  const [blockingIps, setBlockingIps] = useState(() => new Set());
 
   const stompRef = useRef(null);
+  const blockedIpsRef = useRef(new Set());
+
+  const updateBlockedIps = (nextSet) => {
+    blockedIpsRef.current = nextSet;
+    setBlockedIps(nextSet);
+  };
 
   useEffect(() => {
     const init = async () => {
       try {
-        const [ifaceRes, statusRes, histRes] = await Promise.all([
+        const [ifaceRes, statusRes, histRes, fwRes] = await Promise.all([
           api.get('/monitor/interfaces'),
           api.get('/monitor/status'),
           api.get('/reports/forecasts'),
+          api.get('/firewall').catch(() => null),
         ]);
 
         const list = ifaceRes.data.interfaces || [];
@@ -52,11 +61,25 @@ export default function LiveMonitor() {
         if (statusRes.data.interface) {
           setSelectedIface(statusRes.data.interface);
         } else if (list.length > 0) {
-          const preferred = list.find((n) => n.toLowerCase().includes('virtualbox')) || list.find((n) => n.toLowerCase().includes('wi-fi')) || list[0];
+          const preferred =
+            list.find((n) => n.toLowerCase().includes('wsl')) ||
+            list.find((n) => n.toLowerCase().includes('virtualbox')) ||
+            list.find((n) => n.toLowerCase().includes('wi-fi')) ||
+            list[0];
           setSelectedIface(preferred);
         }
 
         setRunning(Boolean(statusRes.data.running));
+
+        // Merge active blocked IPs from MongoDB (/api/firewall) and FastAPI (/monitor/status)
+        const activeSet = new Set(statusRes.data.blockedIps || []);
+        const fwRecords = Array.isArray(fwRes?.data) ? fwRes.data : [];
+        fwRecords.forEach((record) => {
+          if (record.status === 'BLOCKED' && record.ipAddress) {
+            activeSet.add(record.ipAddress);
+          }
+        });
+        updateBlockedIps(activeSet);
 
         const history = (histRes.data || []).map(formatForecastPoint);
         setForecastSeries(history.slice(-60));
@@ -66,7 +89,9 @@ export default function LiveMonitor() {
       } catch (err) {
         setFeedback({
           type: 'error',
-          text: err.response?.data?.error || 'Could not reach ML service. Confirm FastAPI is running on port 8000.',
+          text:
+            err.response?.data?.error ||
+            'Could not reach ML service. Confirm FastAPI is running on port 8000.',
         });
       }
     };
@@ -76,6 +101,9 @@ export default function LiveMonitor() {
     stompRef.current = createStompClient({
       onConnectChange: (connected) => setWsConnected(connected),
       onAlert: (alert) => {
+        if (blockedIpsRef.current.has(alert.srcIp)) {
+          return;
+        }
         setAlerts((prev) => [alert, ...prev].slice(0, 100));
       },
       onForecast: (snapshot) => {
@@ -100,7 +128,10 @@ export default function LiveMonitor() {
       setRunning(true);
       setFeedback({ type: 'success', text: `Live capture started on "${selectedIface}".` });
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to start monitoring.' });
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.error || 'Failed to start monitoring.',
+      });
     } finally {
       setBusy(false);
     }
@@ -114,18 +145,34 @@ export default function LiveMonitor() {
       setRunning(false);
       setFeedback({ type: 'success', text: 'Live monitoring stopped.' });
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.error || 'Failed to stop monitoring.' });
+      setFeedback({
+        type: 'error',
+        text: err.response?.data?.error || 'Failed to stop monitoring.',
+      });
     } finally {
       setBusy(false);
     }
   };
 
   const handleQuickBlock = async (ip, category) => {
+    if (!ip || blockedIps.has(ip) || blockingIps.has(ip)) return;
+
+    setBlockingIps((prev) => {
+      const next = new Set(prev);
+      next.add(ip);
+      return next;
+    });
+
     try {
       const res = await api.post('/firewall/block', {
         ipAddress: ip,
         reason: `Auto-blocked from Live Monitor (${category})`,
       });
+
+      const nextBlocked = new Set(blockedIpsRef.current);
+      nextBlocked.add(ip);
+      updateBlockedIps(nextBlocked);
+
       setFeedback({
         type: 'success',
         text: `${ip}: ${res.data.firewallMessage}`,
@@ -134,6 +181,12 @@ export default function LiveMonitor() {
       setFeedback({
         type: 'error',
         text: err.response?.data?.error || `Failed to block ${ip}`,
+      });
+    } finally {
+      setBlockingIps((prev) => {
+        const next = new Set(prev);
+        next.delete(ip);
+        return next;
       });
     }
   };
@@ -223,7 +276,8 @@ export default function LiveMonitor() {
                 {latestForecast.horizonSeconds}s
               </h3>
               <p className="text-sm text-red-300 mt-0.5">
-                Predicted Threat: <span className="font-semibold">{latestForecast.likelyCategory}</span>
+                Predicted Threat:{' '}
+                <span className="font-semibold">{latestForecast.likelyCategory}</span>
                 {latestForecast.topDrivers?.length > 0 &&
                   ` — Drivers: ${latestForecast.topDrivers.join(' • ')}`}
               </p>
@@ -396,48 +450,67 @@ export default function LiveMonitor() {
                   </td>
                 </tr>
               ) : (
-                alerts.map((a, idx) => (
-                  <tr
-                    key={a.id || idx}
-                    className={a.isAttack ? 'bg-red-500/5 hover:bg-red-500/10' : 'hover:bg-slate-800/40'}
-                  >
-                    <td className="py-2 px-2 text-xs text-slate-400">
-                      {new Date(a.timestamp).toLocaleTimeString()}
-                    </td>
-                    <td className="py-2 px-2 font-mono text-xs text-slate-200">
-                      {a.srcIp}:{a.srcPort}
-                    </td>
-                    <td className="py-2 px-2 font-mono text-xs text-slate-300">
-                      {a.dstIp}:{a.dstPort}
-                    </td>
-                    <td className="py-2 px-2 text-xs text-slate-400">{a.protocol}</td>
-                    <td className="py-2 px-2">
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs font-medium ${
-                          a.isAttack
-                            ? 'bg-red-500/20 text-red-300'
-                            : 'bg-emerald-500/20 text-emerald-300'
-                        }`}
-                      >
-                        {a.attackCategory}
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-xs">{(a.confidence * 100).toFixed(1)}%</td>
-                    {isAdmin && (
-                      <td className="py-2 px-2 text-right">
-                        {a.isAttack && (
-                          <button
-                            onClick={() => handleQuickBlock(a.srcIp, a.attackCategory)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-500 text-xs text-white transition"
-                          >
-                            <ShieldBan className="w-3 h-3" />
-                            Block IP
-                          </button>
-                        )}
+                alerts.map((a, idx) => {
+                  const isIpBlocked = blockedIps.has(a.srcIp);
+                  const isBlocking = blockingIps.has(a.srcIp);
+
+                  return (
+                    <tr
+                      key={a.id || idx}
+                      className={
+                        a.isAttack
+                          ? 'bg-red-500/5 hover:bg-red-500/10'
+                          : 'hover:bg-slate-800/40'
+                      }
+                    >
+                      <td className="py-2 px-2 text-xs text-slate-400">
+                        {new Date(a.timestamp).toLocaleTimeString()}
                       </td>
-                    )}
-                  </tr>
-                ))
+                      <td className="py-2 px-2 font-mono text-xs text-slate-200">
+                        {a.srcIp}:{a.srcPort}
+                      </td>
+                      <td className="py-2 px-2 font-mono text-xs text-slate-300">
+                        {a.dstIp}:{a.dstPort}
+                      </td>
+                      <td className="py-2 px-2 text-xs text-slate-400">{a.protocol}</td>
+                      <td className="py-2 px-2">
+                        <span
+                          className={`px-2 py-0.5 rounded text-xs font-medium ${
+                            a.isAttack
+                              ? 'bg-red-500/20 text-red-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                          }`}
+                        >
+                          {a.attackCategory}
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-xs">{(a.confidence * 100).toFixed(1)}%</td>
+                      {isAdmin && (
+                        <td className="py-2 px-2 text-right">
+                          {a.isAttack &&
+                            (isIpBlocked ? (
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 text-slate-400 border border-slate-700 text-xs font-medium cursor-not-allowed"
+                                title="IP is blocked in OS Firewall"
+                              >
+                                <ShieldBan className="w-3 h-3" />
+                                Blocked
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => handleQuickBlock(a.srcIp, a.attackCategory)}
+                                disabled={isBlocking}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-500 disabled:opacity-50 text-xs text-white transition"
+                              >
+                                <ShieldBan className="w-3 h-3" />
+                                {isBlocking ? 'Blocking...' : 'Block IP'}
+                              </button>
+                            ))}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
