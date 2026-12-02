@@ -9,6 +9,7 @@
 [![PyTorch](https://img.shields.io/badge/PyTorch-GRU%20Forecaster-EE4C2C?logo=pytorch)](https://pytorch.org/)
 [![React](https://img.shields.io/badge/React-Vite%20UI-61DAFB?logo=react)](https://react.dev/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Database-47A248?logo=mongodb)](https://www.mongodb.com/)
+[![Dataset](https://img.shields.io/badge/Dataset-NF--UNSW--NB15--v3-blueviolet)](https://staff.itee.uq.edu.au/marius/NIDS_datasets/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 `Real-Time Network Intrusion Detection • 30-Second GRU Cyberattack Forecasting • OS-Level Firewall Mitigation`
@@ -38,7 +39,7 @@
 
 Modern enterprise and campus networks face continuous threats from automated reconnaissance scans, Denial-of-Service (DoS/DDoS) floods, exploits, fuzzers, and backdoors. Traditional signature-based Intrusion Detection Systems (IDS) can only identify known attack payloads *after* malicious packets have already saturated the network or compromised a host.
 
-**NetGuard IDS** is a full-stack, AI-powered Network Intrusion Detection and Cyberattack Forecasting platform designed to close both the detection and reaction gaps. Instead of relying solely on static rules, NetGuard IDS captures live bidirectional network flows using **NFStream**, classifies individual flows in real time using a **Random Forest** classifier trained on **UQ NetFlow v3** features, and forecasts impending attack probability 30 seconds ahead using a **PyTorch GRU** temporal neural network. When high-risk activity is detected, security operators receive an instant Early Warning banner over WebSockets and can enforce one-click OS-level IP blocking directly through Windows Defender Firewall (`netsh`) or Linux `iptables`.
+**NetGuard IDS** is a full-stack, AI-powered Network Intrusion Detection and Cyberattack Forecasting platform designed to close both the detection and reaction gaps. Instead of relying solely on static rules, NetGuard IDS captures live bidirectional network flows using **NFStream**, classifies individual flows in real time using a **Random Forest** classifier trained on the **UQ NetFlow v3 (`NF-UNSW-NB15-v3`)** 15-feature schema, and forecasts impending attack probability 30 seconds ahead using a **PyTorch GRU** temporal neural network. When high-risk activity is detected, security operators receive an instant Early Warning banner over WebSockets and can enforce one-click OS-level IP blocking directly through Windows Defender Firewall (`netsh`) or Linux `iptables`.
 
 ---
 
@@ -52,11 +53,11 @@ Combining **flow-level machine learning classification** with **short-horizon te
 
 ## Objectives
 
-- To capture live bidirectional network traffic across host and virtual network interfaces using **NFStream** and **Npcap** and map packet flows to the **NetFlow v3** feature schema.
-- To train and serve a **Random Forest** multi-class classifier (Track A) capable of distinguishing Benign traffic from malicious categories (`Reconnaissance`, `DoS`, `Exploits`, `Fuzzers`, `Backdoor`, etc.).
+- To capture live bidirectional network traffic across host and virtual network interfaces using **NFStream** and **Npcap** and map packet flows to the 15-feature **UQ NetFlow v3** schema.
+- To train and serve a **Random Forest** multi-class classifier (Track A) on **`NF-UNSW-NB15-v3`** capable of distinguishing `Benign` traffic from 9 malicious categories (`Analysis`, `Backdoor`, `DoS`, `Exploits`, `Fuzzers`, `Generic`, `Reconnaissance`, `Shellcode`, and `Worms`).
 - To design a **PyTorch GRU** time-series forecaster (Track B) operating on rolling 5-second traffic windows to predict cyberattack probability 30 seconds ahead with explainable risk drivers.
-- To build a real-time **Spring Boot + React + MongoDB** security operations dashboard with WebSocket streaming, offline CSV batch analysis, historical audit reports, and JWT role-based access control.
-- To integrate an active **OS-level Firewall Mitigation Module** (`netsh advfirewall` / `iptables`) and validate the complete pipeline end-to-end using controlled `nmap` and `hping3` simulations from **Ubuntu (WSL 2)**.
+- To build a real-time **Spring Boot + React + MongoDB** security operations dashboard with WebSocket streaming, offline CSV batch analysis, historical audit reports, and approval-based JWT role-based access control.
+- To integrate an active **OS-level Firewall Mitigation Module** (`netsh advfirewall` / `iptables`) synchronized with the ML capture engine and validate the complete pipeline end-to-end using controlled `nmap` and `hping3` simulations from **Ubuntu (WSL 2)**.
 
 ---
 
@@ -77,7 +78,7 @@ Install the following software before running NetGuard IDS:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/AyushR64/netguard-app.git
+git clone [https://github.com/AyushR64/netguard-app.git](https://github.com/AyushR64/netguard-app.git)
 cd netguard-app
 ```
 
@@ -142,7 +143,10 @@ npm install
 npm run dev
 ```
 
-Open **`http://localhost:5173`** in your browser and sign in with the default administrator credentials: **`admin`** / **`admin123`**.
+Open **`http://localhost:5173`** in your browser:
+
+- **First-User Admin Bootstrap (Zero Default Passwords):** On a fresh MongoDB database (`users` count = `0`), the Login page automatically switches to **First-Time Setup** (`GET /api/auth/bootstrap-status`). The very first account registered is automatically approved as the primary **`ADMIN`**.
+- **Public Analyst Registration & Approval:** Every subsequent sign-up is locked to the **`ANALYST`** role with **`PENDING`** status and cannot sign in until an **`ADMIN`** approves the request under **Access Control** (`/users`), where administrators can also promote/demote roles, revoke access, or permanently remove accounts.
 
 ---
 
@@ -177,6 +181,14 @@ echo "Windows Host IP : $WIN_IP"
 ### Controlled Test Commands (Run from Ubuntu WSL)
 
 Select **`vEthernet (WSL (Hyper-V firewall))`** in NetGuard IDS (**Live & Forecast**), click **Start Monitoring**, wait 10–15 seconds for a `LOW` baseline, and run:
+
+```bash
+# Normal Benign Baseline Traffic (stays LOW with green Benign rows)
+for i in {1..20}; do
+  curl -s -o /dev/null -w "Request $i -> HTTP %{http_code}\n" http://$WIN_IP:8080/api/auth/bootstrap-status
+  sleep 0.5
+done
+```
 
 ```bash
 # TCP SYN Port Scan (triggers Reconnaissance + Early Warning Banner)
@@ -218,13 +230,13 @@ Live Network Traffic (Wi-Fi / vEthernet WSL / VirtualBox NIC)
 │  • NFStream + Npcap live bidirectional flow extraction  │
 │  • Track A: Random Forest multi-class flow detector     │
 │  • Track B: PyTorch GRU 30-second ahead forecaster      │
-│  • Hybrid live telemetry check (SYN ratio & port fanout)│
+│  • Active blocklist sync (/firewall/sync) & telemetry   │
 └───────────────────────────┬─────────────────────────────┘
-                            │ REST Webhook
+                            │ REST Webhook (HTTP/1.1)
                             ▼
 ┌─────────────────────────────────────────────────────────┐       ┌──────────────────────────┐
 │        Spring Boot Backend API (Java 21 :8080)          │◄─────►│   MongoDB (:27017)       │
-│  • JWT Authentication & Role-Based Access Control       │       │   • Flow Alerts          │
+│  • JWT Auth + First-User Bootstrap + Approval RBAC      │       │   • Flow Alerts          │
 │  • WebSocket real-time alert & forecast broadcaster     │       │   • Forecast Snapshots   │
 │  • OS Firewall Manager (netsh advfirewall / iptables)   │       │   • IP Blocklist & Users │
 └───────────────────────────┬─────────────────────────────┘       └──────────────────────────┘
@@ -242,11 +254,11 @@ Live Network Traffic (Wi-Fi / vEthernet WSL / VirtualBox NIC)
 
 NetGuard IDS is structured as a decoupled three-tier microservices architecture separating packet intelligence, enterprise backend orchestration, and analyst visualization:
 
-1. **Live Packet Capture & Flow Extraction:** When monitoring starts on a chosen network interface, NFStream sniffs live packets via Npcap and aggregates bidirectional flows using a 5-second idle timeout. Each expired flow is converted into NetFlow v3 numerical features (protocol, source/destination ports, byte/packet counts, TCP flag bitmasks, flow duration, and inter-arrival timing).
+1. **Live Packet Capture & Flow Extraction:** When monitoring starts on a chosen network interface, NFStream sniffs live packets via Npcap and aggregates bidirectional flows using a 5-second idle timeout. Each expired flow is converted into the 15 numerical `NF-UNSW-NB15-v3` features (protocol, source/destination ports, flow duration, byte/packet counts, TCP flag bitmasks, inter-arrival times, and longest/shortest packet lengths).
 2. **Dual-Track Machine Learning Inference:**
-   - **Track A (Flow Detector):** Scales each flow with `flow_scaler.joblib` and runs `rf_detector.joblib` to classify the flow as `Benign` or a specific attack category (`Reconnaissance`, `DoS`, `Exploits`, etc.), calibrating half-open TCP SYN probes to minimize false positives on normal HTTPS browsing while reliably catching active port scans.
+   - **Track A (Flow Detector):** Scales each flow with `flow_scaler.joblib` and runs `rf_detector.joblib` to classify the flow across the 10 UNSW-NB15 classes (`Benign` + 9 attack categories), calibrating half-open TCP SYN probes to minimize false positives on normal HTTPS browsing while reliably catching active port scans.
    - **Track B (30-Second Forecaster):** Aggregates live traffic into 5-second summary buckets (flow count, unique destination ports, SYN ratio, RST ratio, and malicious flow count) over a 12-bucket (60-second) rolling window. The PyTorch `AttackForecasterGRU` model combined with live behavioural telemetry computes the upcoming 30-second attack probability, risk tier (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), likely next category, and top risk drivers.
-3. **Real-Time Alerting, Persistence & Mitigation:** FastAPI forwards detections and 5-second forecast updates to Spring Boot, which persists records into MongoDB and broadcasts them to connected React clients over WebSockets. Clicking **Block IP** triggers Spring Boot's firewall service to add a host-level `NetGuard_Block_<IP>` rule via `netsh advfirewall` (Windows) or `iptables` (Linux), immediately dropping subsequent traffic from the offending IPv4 address.
+3. **Real-Time Alerting, Persistence & Mitigation:** FastAPI forwards detections and 5-second forecast updates to Spring Boot, which persists records into MongoDB and broadcasts them to connected React clients over WebSockets. Clicking **Block IP** triggers Spring Boot's firewall service to add a host-level `NetGuard_Block_<IP>` rule via `netsh advfirewall` (Windows) or `iptables` (Linux) and synchronizes the active blocklist to FastAPI (`/firewall/sync`), immediately dropping subsequent traffic, suppressing repeated blocked-IP alerts, and resetting the forecast window to baseline.
 
 ---
 
@@ -259,17 +271,18 @@ This Software Requirements Specification defines the functional capabilities, la
 ### Functional Requirements
 
 - Capture live network packets from user-selected host or virtual interfaces without requiring external hardware taps.
-- Classify bidirectional network flows in real time into Benign or multi-class cyberattack categories with confidence scores.
+- Classify bidirectional network flows in real time into `Benign` or 9 multi-class cyberattack categories with confidence scores.
 - Compute and stream a rolling 30-second cyberattack probability forecast every 5 seconds with explainable risk drivers.
 - Display real-time **Early Warning** alerts when forecasted attack probability crosses the `70%` (`HIGH`) and `90%` (`CRITICAL`) thresholds.
-- Allow authenticated administrators to block and unblock offending IPv4 addresses at the OS firewall level and persist rule states in MongoDB.
+- Allow authenticated administrators to block and unblock offending IPv4 addresses at the OS firewall level, synchronize active blocklists with the ML service, and persist rule states in MongoDB.
+- Enforce approval-based Role-Based Access Control (first-user `ADMIN` bootstrap, `PENDING` public `ANALYST` sign-ups, admin approval/rejection, role promotion/demotion, access revocation, and account removal).
 - Support offline batch analysis of uploaded NetFlow v3 `.csv` files with category breakdowns and searchable historical reports.
 
 ### Non-Functional Requirements
 
 - **Low Latency:** Update the rolling attack forecast window every **5 seconds** and stream live detections to the UI immediately upon flow expiration.
 - **Resource Efficiency:** Operate smoothly alongside WSL 2 attack simulation on an **8 GB RAM** Windows laptop.
-- **Security:** Protect backend management and firewall endpoints using stateless **JWT authentication** and role-based access control.
+- **Security:** Protect backend management, monitoring, and firewall endpoints using stateless **JWT authentication**, BCrypt password hashing, and zero hardcoded default credentials.
 - **Cross-Platform Mitigation:** Support both Windows Defender Firewall (`netsh advfirewall`) and Linux (`iptables`) rule management.
 
 ### Software and Hardware Requirements
@@ -286,8 +299,8 @@ This Software Requirements Specification defines the functional capabilities, la
 ### Architecture Layers
 
 - **Presentation Layer (React + Vite):** Provides six modular views — **Overview**, **Live & Forecast**, **CSV Analyzer**, **Reports**, **Firewall**, and **Access Control** — subscribing to live WebSocket topics for instant chart and table updates.
-- **Application & Mitigation Layer (Spring Boot + MongoDB):** Handles JWT user authentication, REST API orchestration, WebSocket message brokering, MongoDB persistence for alerts/forecasts/blocklists, and native OS process execution for Windows Defender Firewall / `iptables` rules.
-- **Intelligence & Capture Layer (FastAPI + NFStream + PyTorch + Scikit-learn):** Interfaces directly with host network adapters via Npcap/NFStream, extracts NetFlow v3 flow statistics, runs dual-track ML inference (Random Forest + GRU), and serves both real-time webhook events and batch CSV predictions.
+- **Application & Mitigation Layer (Spring Boot + MongoDB):** Handles JWT user authentication, first-user bootstrap and admin approval workflows, REST API orchestration, WebSocket message brokering, MongoDB persistence for alerts/forecasts/blocklists, and native OS process execution for Windows Defender Firewall / `iptables` rules.
+- **Intelligence & Capture Layer (FastAPI + NFStream + PyTorch + Scikit-learn):** Interfaces directly with host network adapters via Npcap/NFStream, extracts the 15 `NF-UNSW-NB15-v3` flow statistics, runs dual-track ML inference (Random Forest + GRU), and serves both real-time webhook events and batch CSV predictions.
 
 ### Data Flow / Activity Workflow
 
@@ -298,7 +311,7 @@ This Software Requirements Specification defines the functional capabilities, la
     [NFStream Sniffs Live Packets]
                 │
                 ▼
-   [Extract Bidirectional Flow Features]
+   [Extract 15 NetFlow v3 Flow Features]
                 │
        ┌────────┴────────┐
        ▼                 ▼
@@ -316,19 +329,28 @@ This Software Requirements Specification defines the functional capabilities, la
                 │
       (If Threat Confirmed)
                 ▼
- [Click "Block IP" -> netsh / iptables OS Rule]
+ [Click "Block IP" -> netsh / iptables + /firewall/sync]
 ```
 
-### Dataset Features Description
+### Dataset & Feature Schema (`NF-UNSW-NB15-v3`)
 
-NetGuard IDS models are built around the **UQ NetFlow v3 (`NF-UNSW-NB15-v3`)** feature schema, enabling direct alignment between offline training CSVs and live NFStream flow extraction:
+NetGuard IDS is trained on **`NF-UNSW-NB15-v3`**, the University of Queensland standardized **NetFlow v3** release of the **UNSW-NB15** intrusion detection benchmark. Using a single continuous network capture preserves clean temporal ordering via `FLOW_START_MILLISECONDS` for 5-second rolling GRU forecasting windows, while staying **schema-compatible** with the rest of the UQ NetFlow v3 suite (`NF-ToN-IoT-v3`, `NF-BoT-IoT-v3`, and `NF-CSE-CIC-IDS2018-v3`).
 
-- **Flow Identifiers:** `IPV4_SRC_ADDR`, `IPV4_DST_ADDR`, `L4_SRC_PORT`, `L4_DST_PORT`, `PROTOCOL`
-- **Volume & Byte Counters:** `IN_BYTES`, `OUT_BYTES`, `IN_PKTS`, `OUT_PKTS`, `SRC_TO_DST_SECOND_BYTES`, `DST_TO_SRC_SECOND_BYTES`
-- **TCP Flags & State Telemetry:** `TCP_FLAGS`, `CLIENT_TCP_FLAGS`, `SERVER_TCP_FLAGS` (used to detect SYN floods, half-open port scans, and RST anomalies)
-- **Timing & Duration Metrics:** `FLOW_DURATION_MILLISECONDS`, `DURATION_IN`, `DURATION_OUT`, inter-arrival timing statistics
-- **Rolling Window Forecast Features (12×10 Tensor):** Per-5-second bucket aggregates including total flow count, unique destination ports, SYN flag ratio, RST flag ratio, byte/packet rates, and confirmed malicious flow count
-- **Target Classes:** `Benign`, `Reconnaissance`, `DoS`, `Exploits`, `Fuzzers`, `Generic`, `Analysis`, `Backdoor`, `Shellcode`, `Worms`
+#### 15 Input Model Features (`ml-service/artifacts/feature_config.json`)
+
+| Feature Group | Exact NetFlow v3 Columns | Role in Threat Detection |
+| :--- | :--- | :--- |
+| **Protocol & Ports (3)** | `PROTOCOL`, `L4_SRC_PORT`, `L4_DST_PORT` | Identifies transport protocol (TCP/UDP/ICMP) and targeted service ports or port-scan fan-out |
+| **Flow Duration & Volume (5)** | `FLOW_DURATION_MILLISECONDS`, `IN_BYTES`, `OUT_BYTES`, `IN_PKTS`, `OUT_PKTS` | Separates short bursty scans/floods from normal bidirectional application sessions |
+| **TCP Flag Bitmasks (3)** | `TCP_FLAGS`, `CLIENT_TCP_FLAGS`, `SERVER_TCP_FLAGS` | Captures half-open SYN scans, SYN floods, and abnormal RST/FIN patterns |
+| **Inter-Arrival Timing (2)** | `SRC_TO_DST_IAT_AVG`, `DST_TO_SRC_IAT_AVG` | Detects automated, machine-speed probing and high-frequency packet bursts |
+| **Packet Size Bounds (2)** | `LONGEST_FLOW_PKT`, `SHORTEST_FLOW_PKT` | Distinguishes minimal header-only probes from standard payload-carrying flows |
+
+#### Timestamp, Labels & Target Classes
+
+- **Temporal Grouping Column:** `FLOW_START_MILLISECONDS` (used to construct chronological 5-second rolling `12×10` tensors for the PyTorch GRU forecaster)
+- **Label Columns:** Binary `Label` (`0` = Benign, `1` = Attack) and Multi-Class `Attack`
+- **Target Classes (10):** `Benign`, `Analysis`, `Backdoor`, `DoS`, `Exploits`, `Fuzzers`, `Generic`, `Reconnaissance`, `Shellcode`, `Worms`
 
 ---
 
@@ -340,17 +362,17 @@ NetGuard IDS models are built around the **UQ NetFlow v3 (`NF-UNSW-NB15-v3`)** f
 netguard-app/
 ├── ml-service/
 │   ├── app/
-│   │   ├── main.py              # FastAPI routes (/interfaces, /monitor/start, /monitor/stop, /predict)
+│   │   ├── main.py              # FastAPI routes (/interfaces, /monitor/start, /monitor/stop, /firewall/sync, /predict)
 │   │   ├── inference.py         # InferenceEngine (Random Forest + AttackForecasterGRU)
 │   │   └── capture.py           # Live NFStream sniffer & 5-second rolling window aggregator
-│   ├── artifacts/               # rf_detector.joblib, gru_forecaster.pt, scalers & metrics JSON
+│   ├── artifacts/               # rf_detector.joblib, gru_forecaster.pt, scalers, feature_config.json, model_metrics.json
 │   └── requirements.txt
 ├── backend-springboot/
-│   ├── src/main/java/           # Controllers, Services, Repositories, JWT Security, WebSocket, Firewall
+│   ├── src/main/java/           # Controllers, Services, Repositories, JWT Security, WebSocket, Firewall, RestClientConfig
 │   ├── src/main/resources/      # application.properties
 │   └── pom.xml
 └── frontend-react/
-    ├── src/                     # Overview, LiveMonitor, CsvAnalyzer, Reports, Firewall, AccessControl
+    ├── src/                     # Overview, LiveMonitor, CsvAnalyzer, Reports, Firewall, Users (Access Control)
     └── package.json
 ```
 
@@ -368,10 +390,10 @@ netguard-app/
 
 ### Module Descriptions
 
-- **Live Packet Capture Module (`capture.py`):** Enumerates host network adapters via Npcap, launches a background `NFStreamer` capture thread when `/monitor/start` is called, maps live flow attributes to the NetFlow v3 feature vector, and feeds every completed flow into both Track A and the 5-second rolling window buffer.
+- **Live Packet Capture Module (`capture.py`):** Enumerates host network adapters via Npcap (Windows) or `psutil` (Linux/macOS), launches a background `NFStreamer` capture thread when `/monitor/start` is called, maps live flow attributes to the 15 `NF-UNSW-NB15-v3` features, filters out already-blocked IPs synced via `/firewall/sync`, and feeds completed flows into both Track A and the 5-second rolling window buffer.
 - **Flow Detection Module (`inference.py` — Track A):** Standardizes live and CSV flow vectors using `flow_scaler.joblib` and runs multi-class probability inference with `rf_detector.joblib`. To prevent benign encrypted browsing from raising false alarms while preserving sensitivity to active TCP SYN scans (`nmap -sS` / `hping3 -S`), half-open SYN probes (`CLIENT_TCP_FLAGS` in `{2, 6}`) use combined non-benign probability (`1 - P(Benign)`).
-- **30-Second Attack Forecasting Module (`inference.py` — Track B):** Maintains a `(12, 10)` rolling window of the last 60 seconds (twelve 5-second buckets). `AttackForecasterGRU` outputs an attack risk probability and predicted next attack category over the next 30 seconds, paired with live telemetry safeguards (`unique_ports`, `syn_ratio`, `flow_count`) and human-readable risk drivers.
-- **OS Firewall Mitigation Module (Spring Boot):** Exposes authenticated REST endpoints to block or unblock IPv4 addresses. On Windows, it creates and deletes inbound Windows Defender Firewall rules named `NetGuard_Block_<IP>` via `netsh advfirewall firewall add/delete rule` and synchronizes every status change to MongoDB.
+- **30-Second Attack Forecasting Module (`inference.py` — Track B):** Maintains a `(12, 10)` rolling window of the last 60 seconds (twelve 5-second buckets). `AttackForecasterGRU` outputs an attack risk probability and predicted next attack category over the next 30 seconds, paired with live telemetry safeguards (`unique_ports`, `syn_ratio`, `flow_count`), idle-baseline dampening, and human-readable risk drivers.
+- **OS Firewall & Access Control Modules (Spring Boot):** Exposes admin-protected REST endpoints to block/unblock IPv4 addresses (`netsh advfirewall` on Windows, `iptables` on Linux) and sync active blocklists to FastAPI, alongside JWT authentication, first-user `ADMIN` bootstrap, and `PENDING` → `APPROVED` / `REJECTED` user management.
 
 ---
 
@@ -381,32 +403,42 @@ netguard-app/
 
 | Test ID | Scenario | Input / Action | Expected Result | Status |
 | :--- | :--- | :--- | :--- | :---: |
-| **TC-01** | Service & Adapter Discovery | Start FastAPI & IntelliJ IDEA (Spring Boot) as Admin; open `/live-monitor` | **WebSocket: Connected**; host adapters including `vEthernet (WSL)` appear in dropdown | Pass |
-| **TC-02** | Normal Baseline Capture | Click **Start Monitoring** on idle adapter for 15s | Forecast chart stabilizes at `0% (LOW)` with driver `Normal traffic baseline` | Pass |
-| **TC-03** | Live Port Scan Detection | Run `sudo nmap -sS -T4 --max-retries 1 -p 1-1500 <WIN_IP>` from WSL | WSL source IP flagged in red (`Reconnaissance` / `DoS`, 64–71% confidence) with **Block IP** button | Pass |
-| **TC-04** | 30-Second Early Warning | Sustain port fan-out & 100% SYN ratio during `nmap` scan | Forecast spikes to `99.8% (CRITICAL)`; red **EARLY WARNING** banner lists port fan-out & SYN drivers | Pass |
-| **TC-05** | OS Firewall Enforcement | Click **Block IP** on WSL attacker row; verify via `netsh` and `hping3 -c 5` | Rule `NetGuard_Block_<IP>` created in Windows Firewall; `hping3` reports **`100% packet loss`** | Pass |
-| **TC-06** | Unblock & Recovery | Click **Unblock** on **Firewall** page; re-run `hping3 -c 3` | OS rule removed; `hping3` receives `flags=SA` replies (`0% packet loss`) | Pass |
-| **TC-07** | Batch CSV Analysis | Upload NetFlow v3 `.csv` on **CSV Analyzer** | Returns total/attack/normal counts, average confidence, and category breakdown | Pass |
+| **TC-01** | First-User Bootstrap & RBAC | Register first user on empty DB, then register second user | First user becomes approved `ADMIN`; second user stays `ANALYST` (`PENDING`) until approved in **Access Control** | Pass |
+| **TC-02** | Service & Adapter Discovery | Start FastAPI & IntelliJ IDEA (Spring Boot) as Admin; open `/live-monitor` | **WebSocket: Connected**; host adapters including `vEthernet (WSL)` appear in dropdown | Pass |
+| **TC-03** | Normal Benign Baseline | Run 20 normal `curl` HTTP requests to Windows host port `8080` | Flows classified as green **`Benign` (92.1% confidence)**; forecast stays below warning threshold and returns to `0% (LOW)` | Pass |
+| **TC-04** | Live Port Scan Detection | Run `sudo nmap -sS -T4 --max-retries 1 -p 1-1500 <WIN_IP>` from WSL | WSL source IP flagged in red (`Reconnaissance` / `DoS`) with **Block IP** button | Pass |
+| **TC-05** | 30-Second Early Warning | Sustain port fan-out & 100% SYN ratio during `nmap` scan | Forecast spikes to `99.8% (CRITICAL)`; red **EARLY WARNING** banner lists port fan-out & SYN drivers | Pass |
+| **TC-06** | OS Firewall Enforcement | Click **Block IP** on WSL attacker row; verify via `netsh` and `hping3 -c 5` | Rule `NetGuard_Block_<IP>` created in Windows Firewall; `hping3` reports **`100% packet loss`**; forecast resets to `0% (LOW)` | Pass |
+| **TC-07** | Unblock & Recovery | Click **Unblock** on **Firewall** page; re-run `hping3 -c 3` | OS rule removed; `hping3` receives `flags=SA` replies (`0% packet loss`) | Pass |
+| **TC-08** | Batch CSV Analysis | Upload NetFlow v3 `.csv` on **CSV Analyzer** | Returns total/attack/normal counts, average confidence, and category breakdown | Pass |
 
 ---
 
 ## Results & Discussion
 
-### Model Evaluation Summary
+### Model Evaluation Summary (`ml-service/artifacts/model_metrics.json`)
 
-> Populate the exact test metrics from your local `ml-service/artifacts/model_metrics.json` file below:
+Three candidate classifiers were benchmarked on **`NF-UNSW-NB15-v3`** for Track A alongside the PyTorch GRU temporal model for Track B. **Random Forest** was selected for deployment because it achieved the highest overall accuracy (**97.13%**) and F1-score (**97.21%**) with **100.0% attack recall**, while the **GRU Forecaster** achieved **98.94% accuracy**, **99.47% F1-score**, and **0.952 ROC-AUC** for 30-second ahead forecasting:
 
-| Model Track | Architecture | Dataset Schema | Accuracy | Precision | Recall | F1-Score |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Track A (Flow Detector)** | Random Forest (`rf_detector.joblib`) | UQ NetFlow v3 (`NF-UNSW-NB15-v3`) | *From `model_metrics.json`* | *From `model_metrics.json`* | *From `model_metrics.json`* | *From `model_metrics.json`* |
-| **Track B (30s Forecaster)** | PyTorch GRU (`gru_forecaster.pt`) | Rolling 5s Buckets (`12×10`) | *From `model_metrics.json`* | *From `model_metrics.json`* | *From `model_metrics.json`* | *From `model_metrics.json`* |
+| Model | Task Track | Dataset Schema | Accuracy | Precision | Recall | F1-Score | Additional Metric |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Random Forest** *(Deployed)* | Track A — Flow Detection | `NF-UNSW-NB15-v3` (15 features) | **97.13%** | 97.56% | 97.13% | **97.21%** | Attack Recall: **100.0%** |
+| **MLP Neural Network** | Track A — Benchmark | `NF-UNSW-NB15-v3` (15 features) | 96.77% | 96.72% | 96.77% | 96.56% | Attack Recall: 99.21% |
+| **Decision Tree** | Track A — Benchmark | `NF-UNSW-NB15-v3` (15 features) | 96.58% | 97.07% | 96.58% | 96.73% | Attack Recall: 100.0% |
+| **GRU Forecaster** *(Deployed)* | Track B — 30s Forecasting | Rolling 5s Buckets (`12×10`) | **98.94%** | 99.10% | 99.83% | **99.47%** | ROC-AUC: **95.20%** |
 
 ### Live Detection & Firewall Verification
 
-- **Pre-Block Verification:** Launching `sudo nmap -sS -T4 --max-retries 1 -p 1-1500 172.27.32.1` and `sudo hping3 -S -p 8080 -i u10000 -c 300 172.27.32.1` from Ubuntu WSL (`172.27.37.133`) produced 77–126 flows per 5-second bucket, 47–69 unique destination ports, and a `100.0%` SYN ratio. NetGuard IDS raised a **CRITICAL (`99.8%`) Early Warning** predicting `Reconnaissance` and streamed live detections to the dashboard.
-- **Post-Block Verification:** Clicking **Block IP** registered `NetGuard_Block_172_27_37_133` in Windows Defender Firewall (`RemoteIP: 172.27.37.133/32`). Re-running `sudo hping3 -S -p 8080 -c 5 172.27.32.1` confirmed **`5 packets transmitted, 0 packets received, 100% packet loss`**.
-- **Pre-Firewall Sniffing Behaviour:** Because Npcap captures packets at the low-level NIC driver layer *in front of* Windows Defender Firewall, NetGuard IDS continues logging incoming probes if a blocked attacker keeps scanning—consistent with standard IDS sensors (such as Snort and Suricata)—while the host firewall silently drops 100% of blocked traffic before it reaches any application port.
+- **Benign Traffic Validation:** Sending normal HTTP requests from Ubuntu WSL (`172.27.37.133`) to the Windows host (`172.27.32.1:8080`) yielded consistent green **`Benign` (92.1% confidence)** rows with no false-positive early warnings and a clean `0% (LOW)` baseline upon completion.
+- **Pre-Block Threat Verification:** Launching `sudo nmap -sS -T4 --max-retries 1 -p 1-1500 172.27.32.1` and `sudo hping3 -S -p 8080 -i u10000 -c 300 172.27.32.1` produced 77–126 flows per 5-second bucket, 47–69 unique destination ports, and a `100.0%` SYN ratio. NetGuard IDS raised a **CRITICAL (`99.8%`) Early Warning** predicting `Reconnaissance` and streamed live attack detections to the dashboard.
+- **Post-Block Verification:** Clicking **Block IP** registered `NetGuard_Block_172_27_37_133` in Windows Defender Firewall (`RemoteIP: 172.27.37.133/32`) and synced the IP to FastAPI via `/firewall/sync`. Re-running `sudo hping3 -S -p 8080 -c 5 172.27.32.1` confirmed **`5 packets transmitted, 0 packets received, 100% packet loss`**, while blocked-IP probes were suppressed from the live threat queue and the rolling forecast immediately returned to **`0% (LOW)`**.
+
+### Detection Scope & Limitations
+
+Because NetGuard IDS operates on **NetFlow v3 metadata** rather than Deep Packet Inspection (DPI), it remains fast and privacy-preserving even on encrypted TLS 1.3 / QUIC traffic, with clear architectural boundaries:
+
+- **Strongest Coverage:** Network- and transport-layer behavioural threats — port scans (`Reconnaissance`), volumetric/SYN floods (`DoS`), rapid service probing (`Fuzzers`), and bursty exploit traffic (`Exploits`).
+- **Complementary Controls Needed in Production:** Application-layer payload attacks embedded in valid HTTPS bodies (such as SQL Injection or XSS, handled by a **WAF**), host-level malware/ransomware (handled by an **EDR / HIDS**), and randomly spoofed source floods (`hping3 --rand-source`, where NetGuard still raises a `CRITICAL` early warning but single-IP blocking cannot stop forged addresses).
 
 ### Dashboard Screenshots
 
@@ -420,7 +452,7 @@ netguard-app/
 
 ## Conclusion
 
-NetGuard IDS demonstrates an end-to-end, real-time cyber defence pipeline combining live NetFlow v3 packet capture (**NFStream**), flow-level multi-class threat classification (**Random Forest**), 30-second ahead temporal risk forecasting (**PyTorch GRU**), and active OS-level firewall enforcement (**Windows Defender Firewall / `iptables`**). Validated through controlled WSL 2 `nmap` and `hping3` simulations, the system accurately detects reconnaissance and SYN burst attacks, generates explainable early warnings over WebSockets, and enforces `100%` packet blocking against offending sources without disrupting legitimate host connectivity.
+NetGuard IDS demonstrates an end-to-end, real-time cyber defence pipeline combining live NetFlow v3 packet capture (**NFStream**), flow-level multi-class threat classification (**Random Forest** — 97.13% accuracy, 100% attack recall), 30-second ahead temporal risk forecasting (**PyTorch GRU** — 98.94% accuracy, 0.952 ROC-AUC), approval-based access control, and active OS-level firewall enforcement (**Windows Defender Firewall / `iptables`**). Validated through controlled WSL 2 benign, `nmap`, and `hping3` simulations, the system accurately separates normal traffic from reconnaissance and SYN burst attacks, generates explainable early warnings over WebSockets, and enforces `100%` packet blocking against offending sources without disrupting legitimate host connectivity.
 
 ---
 
@@ -441,7 +473,7 @@ NetGuard IDS demonstrates an end-to-end, real-time cyber defence pipeline combin
 
 - **IDS (Intrusion Detection System):** A security system that monitors network traffic for suspicious activity and alerts administrators when threats are detected.
 - **Bidirectional Network Flow:** A summary record grouping packets exchanged between a source and destination 5-tuple (`Src IP`, `Dst IP`, `Src Port`, `Dst Port`, `Protocol`) over a time window.
-- **NetFlow v3:** A standardized flow feature schema (introduced by the University of Queensland) enabling consistent ML training across diverse NIDS datasets.
+- **NetFlow v3 (`NF-UNSW-NB15-v3`):** A standardized flow feature schema (introduced by the University of Queensland) enabling consistent ML training across diverse NIDS datasets.
 - **Random Forest:** An ensemble supervised learning algorithm combining multiple decision trees to classify flows with high accuracy and resistance to overfitting.
 - **GRU (Gated Recurrent Unit):** A recurrent neural network architecture designed to capture sequential temporal patterns (such as rolling 5-second network traffic bursts) with lower computational overhead than LSTMs.
 - **TCP SYN Scan (`nmap -sS`):** A half-open reconnaissance scan that sends TCP `SYN` packets across multiple destination ports without completing the 3-way handshake.
