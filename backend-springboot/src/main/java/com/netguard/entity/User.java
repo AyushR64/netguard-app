@@ -17,16 +17,29 @@ public class User {
 
     private String passwordHash;
     private String role; // "ADMIN" or "ANALYST"
+    private String approvalStatus = "APPROVED"; // "PENDING", "APPROVED", or "REJECTED"
     private boolean active = true;
     private Instant createdAt = Instant.now();
 
     public User() {}
 
+    // Preserved for seeded admin / admin-created users (immediately active & approved)
     public User(String username, String passwordHash, String role) {
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.approvalStatus = "APPROVED";
         this.active = true;
+        this.createdAt = Instant.now();
+    }
+
+    // Used for public self-registration (pending admin approval)
+    public User(String username, String passwordHash, String role, String approvalStatus, boolean active) {
+        this.username = username;
+        this.passwordHash = passwordHash;
+        this.role = role;
+        this.approvalStatus = approvalStatus;
+        this.active = active;
         this.createdAt = Instant.now();
     }
 
@@ -41,6 +54,11 @@ public class User {
 
     public String getRole() { return role; }
     public void setRole(String role) { this.role = role; }
+
+    public String getApprovalStatus() {
+        return approvalStatus != null ? approvalStatus : "APPROVED";
+    }
+    public void setApprovalStatus(String approvalStatus) { this.approvalStatus = approvalStatus; }
 
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }

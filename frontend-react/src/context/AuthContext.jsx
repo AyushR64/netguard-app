@@ -18,6 +18,11 @@ export function AuthProvider({ children }) {
     return userInfo;
   };
 
+  const register = async (username, password) => {
+    const { data } = await api.post('/auth/register', { username, password });
+    return data;
+  };
+
   const logout = () => {
     localStorage.removeItem('ng_token');
     localStorage.removeItem('ng_user');
@@ -25,7 +30,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isAdmin: user?.role === 'ADMIN' }}>
+    <AuthContext.Provider value={{ user, login, register, logout, isAdmin: user?.role === 'ADMIN' }}>
       {children}
     </AuthContext.Provider>
   );

@@ -43,7 +43,13 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/ws/**", "/api/internal/**").permitAll()
+                        .requestMatchers(
+                                "/api/auth/login",
+                                "/api/auth/register",
+                                "/api/auth/bootstrap-status",
+                                "/ws/**",
+                                "/api/internal/**"
+                        ).permitAll()
                         .requestMatchers("/api/monitor/start", "/api/monitor/stop").hasRole("ADMIN")
                         .requestMatchers("/api/firewall/**", "/api/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
