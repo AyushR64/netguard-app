@@ -495,7 +495,7 @@ NetGuard IDS demonstrates an end-to-end, real-time cyber defence pipeline combin
 ### Contributors
 
 - **[Ayush R](https://github.com/AyushR64)**
-- *[Add Teammate Name](https://github.com/)*
+- **[Bhavith S](https://github.com/bhavi-th)**
 - *[Add Teammate Name](https://github.com/)*
 
 ### License & Ethical Use Disclaimer
