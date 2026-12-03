@@ -42,7 +42,26 @@ export default function Dashboard() {
   }, []);
 
   if (loading && !data) {
-    return <div className="text-slate-400">Loading security overview...</div>;
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <div className="h-7 w-56 bg-slate-800 rounded-lg" />
+            <div className="h-4 w-80 bg-slate-800/70 rounded" />
+          </div>
+          <div className="h-8 w-32 bg-slate-800 rounded-lg" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="h-24 bg-slate-900 border border-slate-800 rounded-xl" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 h-80 bg-slate-900 border border-slate-800 rounded-xl" />
+          <div className="h-80 bg-slate-900 border border-slate-800 rounded-xl" />
+        </div>
+      </div>
+    );
   }
 
   if (error) {
@@ -81,19 +100,24 @@ export default function Dashboard() {
 
         <div className="flex items-center gap-3">
           <span
-            className={`px-3 py-1.5 rounded-full text-xs font-medium border ${
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border ${
               mlOnline
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                 : 'bg-red-500/15 text-red-300 border-red-500/30'
             }`}
           >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                mlOnline ? 'bg-emerald-400 animate-pulse-dot' : 'bg-red-400'
+              }`}
+            />
             ML Engine: {mlOnline ? 'Online' : 'Offline'}
           </span>
           <button
             onClick={fetchSummary}
             className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm text-slate-200 transition"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
@@ -133,7 +157,7 @@ export default function Dashboard() {
           {forecast ? (
             <div className="flex items-baseline justify-between">
               <span className="text-2xl font-bold text-white">
-                {(forecast.attackProbability * 100).toFixed(1)}%
+                <AnimatedNumber value={(forecast.attackProbability * 100).toFixed(1)} suffix="%" />
               </span>
               <span
                 className={`text-xs px-2 py-0.5 rounded border ${riskBadgeColor(
@@ -157,8 +181,8 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={data.traffic24h || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="hour" stroke="#94a3b8" fontSize={12} />
-                <YAxis stroke="#94a3b8" fontSize={12} />
+                <XAxis dataKey="hour" stroke="#94a3b8" fontSize={13} />
+                <YAxis stroke="#94a3b8" fontSize={13} />
                 <Tooltip
                   contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }}
                 />
@@ -228,8 +252,8 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={modelChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} />
-                <YAxis domain={[90, 100]} stroke="#94a3b8" fontSize={12} />
+                <XAxis dataKey="name" stroke="#94a3b8" fontSize={13} />
+                <YAxis domain={[90, 100]} stroke="#94a3b8" fontSize={13} />
                 <Tooltip
                   contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }}
                 />
@@ -291,14 +315,45 @@ export default function Dashboard() {
   );
 }
 
+function AnimatedNumber({ value, suffix = '' }) {
+  const raw = `${value ?? 0}`;
+  const numeric = parseFloat(raw);
+  const canAnimate = Number.isFinite(numeric) && raw.trim() !== '';
+  const clean = raw.replace(/%/g, '');
+  const decimals = clean.includes('.') ? clean.split('.')[1].length : 0;
+  const [display, setDisplay] = useState((0).toFixed(decimals));
+
+  useEffect(() => {
+    if (!canAnimate) return;
+    let raf;
+    const start = performance.now();
+    const duration = 900;
+    const tick = (now) => {
+      const p = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setDisplay((numeric * eased).toFixed(decimals));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [raw, numeric, decimals, canAnimate]);
+
+  if (!canAnimate) return <>{raw}</>;
+  return <>{display}{suffix}</>;
+}
+
 function KpiCard({ title, value, icon: Icon, accent }) {
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+    <div className="group bg-slate-900 border border-slate-800 rounded-xl p-4">
       <div className="flex items-center justify-between text-slate-400 text-xs mb-2">
         <span>{title}</span>
-        <Icon className={`w-4 h-4 ${accent}`} />
+        <span className={`p-1.5 rounded-lg bg-slate-800/80 transition-transform duration-200 group-hover:scale-110 ${accent}`}>
+          <Icon className="w-4 h-4" />
+        </span>
       </div>
-      <p className="text-2xl font-bold text-white">{value}</p>
+      <p className="text-2xl font-bold text-white">
+        <AnimatedNumber value={value} suffix={typeof value === 'string' && value.endsWith('%') ? '%' : ''} />
+      </p>
     </div>
   );
 }

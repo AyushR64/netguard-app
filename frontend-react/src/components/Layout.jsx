@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   FileSpreadsheet,
@@ -17,7 +17,17 @@ import { useAuth } from '../context/AuthContext';
 export default function Layout() {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const contentRef = useRef(null);
+
+  // Stagger card entrance animations on each route change
+  useLayoutEffect(() => {
+    const cards = contentRef.current?.querySelectorAll('.rounded-xl');
+    cards?.forEach((el, i) => {
+      el.style.animationDelay = `${Math.min(i, 10) * 45}ms`;
+    });
+  }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
@@ -39,7 +49,7 @@ export default function Layout() {
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm animate-fade-in lg:hidden"
         />
       )}
 
@@ -78,10 +88,10 @@ export default function Layout() {
                   to={to}
                   onClick={() => setMobileOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ${
+                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition duration-200 ${
                       isActive
                         ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 hover:translate-x-0.5'
                     }`
                   }
                 >
@@ -131,7 +141,9 @@ export default function Layout() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <Outlet />
+          <div key={location.pathname} ref={contentRef} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

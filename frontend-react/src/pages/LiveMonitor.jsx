@@ -303,8 +303,8 @@ export default function LiveMonitor() {
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={forecastSeries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="time" stroke="#94a3b8" fontSize={11} />
-                <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={11} unit="%" />
+                <XAxis dataKey="time" stroke="#94a3b8" fontSize={13} />
+                <YAxis domain={[0, 100]} stroke="#94a3b8" fontSize={13} unit="%" />
                 <Tooltip
                   contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155' }}
                 />
@@ -312,7 +312,7 @@ export default function LiveMonitor() {
                   y={70}
                   stroke="#ef4444"
                   strokeDasharray="4 4"
-                  label={{ value: 'Warning 70%', fill: '#f87171', fontSize: 11 }}
+                  label={{ value: 'Warning 70%', fill: '#f87171', fontSize: 13 }}
                 />
                 <Line
                   type="monotone"

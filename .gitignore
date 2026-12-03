@@ -31,3 +31,6 @@ ml-service/data/
 # Model-generated files
 ml-service/artifacts/*.joblib
 ml-service/artifacts/*.pt
+# Runtime logs
+logs/
+logs

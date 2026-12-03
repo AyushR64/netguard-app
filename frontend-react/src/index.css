@@ -5,3 +5,121 @@ body {
   color: #e2e8f0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
+
+html {
+  font-size: 112.5%;
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background: rgba(6, 182, 212, 0.35);
+  color: #f8fafc;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 8px;
+  border: 2px solid #0b1120;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes pulse-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(52, 211, 153, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+/* Route-level page transition (element is keyed by pathname in Layout) */
+.page-enter {
+  animation: fade-up 0.45s cubic-bezier(0.22, 0.9, 0.32, 1) backwards;
+}
+
+/* Card entrance — staggered via inline animation-delay set in Layout */
+main .rounded-xl:not(.animate-pulse) {
+  animation: fade-up 0.5s cubic-bezier(0.22, 0.9, 0.32, 1) backwards;
+}
+
+/* Card hover lift (only real cards carry both classes) */
+main .rounded-xl.border {
+  transition:
+    border-color 0.25s ease,
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+main .rounded-xl.border:hover {
+  transform: translateY(-2px);
+  border-color: #3b4a63;
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.7);
+}
+
+/* New table rows (e.g. live alert feed) fade in softly */
+main tbody tr {
+  animation: fade-in 0.3s ease backwards;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.4s ease backwards;
+}
+
+.animate-float {
+  animation: float-slow 7s ease-in-out infinite;
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

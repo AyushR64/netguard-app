@@ -117,10 +117,18 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+    <div className="relative min-h-screen flex items-center justify-center bg-slate-950 p-4 overflow-hidden">
+      {/* Ambient background glow */}
+      <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl animate-float pointer-events-none" />
+      <div
+        className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl animate-float pointer-events-none"
+        style={{ animationDelay: '2.5s' }}
+      />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#020617_75%)] pointer-events-none" />
+
+      <div className="relative w-full max-w-md bg-slate-900/90 backdrop-blur border border-slate-800 rounded-2xl p-8 shadow-2xl page-enter transition-shadow duration-300 hover:shadow-cyan-500/10">
         <div className="flex flex-col items-center mb-6">
-          <div className="p-3 rounded-xl bg-cyan-500/15 text-cyan-400 mb-3">
+          <div className="p-3 rounded-xl bg-cyan-500/15 text-cyan-400 mb-3 animate-float">
             <Shield className="w-8 h-8" />
           </div>
           <h1 className="text-2xl font-bold text-white">NetGuard IDS</h1>
@@ -205,7 +213,7 @@ export default function Login() {
                       : 'Choose a username (min 3 chars)'
                     : 'Enter username'
                 }
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-cyan-500"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-600 transition focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30"
                 required
               />
             </div>
@@ -222,7 +230,7 @@ export default function Login() {
                 placeholder={
                   mode === 'signup' ? 'Create a password (min 6 chars)' : 'Enter password'
                 }
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-cyan-500"
+                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-600 transition focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30"
                 required
               />
             </div>
@@ -238,7 +246,7 @@ export default function Login() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white placeholder-slate-600 transition focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30"
                   required
                 />
               </div>
@@ -248,7 +256,7 @@ export default function Login() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 font-semibold text-white transition"
+            className="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 font-semibold text-white transition duration-200 hover:shadow-lg hover:shadow-cyan-500/25 active:scale-[0.98]"
           >
             {loading
               ? mode === 'signup'
