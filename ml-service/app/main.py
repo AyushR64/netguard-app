@@ -2,6 +2,8 @@ import io
 from contextlib import asynccontextmanager
 from typing import List
 
+import warnings
+warnings.filterwarnings("ignore", category=UserWarning, module=r"sklearn\.utils\.parallel")
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel

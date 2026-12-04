@@ -2,8 +2,10 @@ import ctypes
 import os
 import sys
 import threading
+import time
+from collections import defaultdict, deque
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 
 import psutil
 from nfstream import NFStreamer
@@ -166,11 +168,108 @@ def extract_netflow_features(flow: Any) -> Dict[str, float]:
     }
 
 
+class SourceContextTracker:
+    """Thread-safe 10-second sliding window per source IP for multi-flow anomaly disambiguation."""
+
+    def __init__(self, window_seconds: float = 10.0):
+        self.window_seconds = window_seconds
+        self._lock = threading.Lock()
+        # src_ip -> deque of (timestamp, dst_ip, dst_port, in_pkts, is_flood_candidate)
+        self._history: Dict[str, Deque[Tuple[float, str, int, int, bool]]] = defaultdict(deque)
+
+    def evaluate(
+        self,
+        src_ip: str,
+        dst_ip: str,
+        features: Dict[str, float],
+        is_attack: bool,
+        attack_category: str,
+        confidence: float,
+    ) -> Tuple[bool, str, float]:
+        now = time.time()
+        cutoff = now - self.window_seconds
+
+        protocol = int(features["PROTOCOL"])
+        dst_port = int(features["L4_DST_PORT"])
+        in_pkts = int(features["IN_PKTS"])
+        out_pkts = int(features["OUT_PKTS"])
+        client_flags = int(features["CLIENT_TCP_FLAGS"])
+        duration_ms = float(features["FLOW_DURATION_MILLISECONDS"])
+
+        # RFC-invalid malformed TCP flags (e.g., Xmas FIN+PSH+URG = 41) -> protocol fuzzing
+        is_malformed_tcp = (
+            protocol == 6
+            and (client_flags & 32) != 0
+            and ((client_flags & 1) != 0 or (client_flags & 8) != 0)
+        )
+
+        # Restrict DoS flood candidates to UDP one-way or TCP SYN-only bursts (never PSH/URG)
+        is_udp_one_way = protocol == 17 and out_pkts == 0
+        is_tcp_syn_burst = (
+            protocol == 6
+            and (client_flags & 2) != 0
+            and (client_flags & 8) == 0
+            and (client_flags & 32) == 0
+            and out_pkts <= 2
+        )
+        is_flood_candidate = is_udp_one_way or is_tcp_syn_burst
+
+        with self._lock:
+            dq = self._history[src_ip]
+            dq.append((now, dst_ip, dst_port, in_pkts, is_flood_candidate))
+            while dq and dq[0][0] < cutoff:
+                dq.popleft()
+
+            # 1. Malformed TCP flag burst (e.g., hping3 -F -P -U) -> Fuzzers
+            if is_malformed_tcp:
+                return True, "Fuzzers", max(confidence, 0.91)
+
+            # 2. Single-flow volumetric one-way flood (e.g., UDP/SYN flood with fixed port -k)
+            if is_flood_candidate and in_pkts >= 50 and out_pkts == 0:
+                return True, "DoS", max(confidence, 0.92)
+
+            # 3. High-rate ICMP flood (>= 50 pings at >= 20 packets/sec)
+            if protocol == 1 and in_pkts >= 50:
+                pkt_rate = in_pkts / max(duration_ms / 1000.0, 0.001)
+                if pkt_rate >= 20.0:
+                    return True, "DoS", max(confidence, 0.92)
+
+            # 4. Multi-flow flood hitting the exact same (dst_ip, dst_port) >= 25 times in 10s
+            same_target_flood_flows = sum(
+                1 for _, d_ip, d_port, _, cand in dq
+                if d_ip == dst_ip and d_port == dst_port and cand
+            )
+            if is_flood_candidate and same_target_flood_flows >= 25:
+                return True, "DoS", max(confidence, 0.90)
+
+            # 5. Resolve single-flow overlap between Reconnaissance and DoS
+            if is_attack and attack_category in ("DoS", "Reconnaissance"):
+                unique_ports = len({port for _, _, port, _, _ in dq})
+                flow_count = len(dq)
+                total_pkts = sum(pkts for _, _, _, pkts, _ in dq)
+
+                if unique_ports >= 8:
+                    return True, "Reconnaissance", confidence
+                if unique_ports <= 3 and (flow_count >= 15 or total_pkts >= 50):
+                    return True, "DoS", confidence
+
+            return is_attack, attack_category, confidence
+
+    def clear_ip(self, src_ip: str) -> None:
+        with self._lock:
+            self._history.pop(src_ip, None)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._history.clear()
+
+
 class LiveCaptureManager:
     def __init__(self, engine: InferenceEngine, webhook: WebhookClient):
         self.engine = engine
         self.webhook = webhook
         self.window_buffer = RollingWindowBuffer(engine, webhook)
+        self.source_context = SourceContextTracker(window_seconds=10.0)
 
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -189,8 +288,12 @@ class LiveCaptureManager:
         """Update the active firewall blocklist and reset the forecast window on new blocks."""
         with self._block_lock:
             new_set = {ip.strip() for ip in ips if ip and ip.strip()}
-            added_new_block = len(new_set - self._blocked_ips) > 0
+            added_ips = new_set - self._blocked_ips
+            added_new_block = len(added_ips) > 0
             self._blocked_ips = new_set
+
+        for ip in added_ips:
+            self.source_context.clear_ip(ip)
 
         if added_new_block and hasattr(self.window_buffer, "reset"):
             self.window_buffer.reset()
@@ -240,6 +343,7 @@ class LiveCaptureManager:
         resolved_source = self._interface_map.get(interface, interface)
 
         self._stop_event.clear()
+        self.source_context.clear()
         self.active_interface = interface
         self.flows_captured = 0
         self.attacks_detected = 0
@@ -261,6 +365,7 @@ class LiveCaptureManager:
         self._stop_event.set()
         self.running = False
         self.window_buffer.stop()
+        self.source_context.clear()
         return {
             "status": "stopped",
             "flowsCaptured": self.flows_captured,
@@ -306,28 +411,36 @@ class LiveCaptureManager:
                 features = extract_netflow_features(flow)
                 result = self.engine.predict_flow(features)
 
+                is_attack, attack_category, confidence = self.source_context.evaluate(
+                    src_ip=src_ip,
+                    dst_ip=dst_ip,
+                    features=features,
+                    is_attack=result["isAttack"],
+                    attack_category=result["attackCategory"],
+                    confidence=result["confidence"],
+                )
+
                 self.flows_captured += 1
-                if result["isAttack"]:
+                if is_attack:
                     self.attacks_detected += 1
 
-                self.window_buffer.add_flow(features, result["isAttack"])
+                self.window_buffer.add_flow(features, is_attack)
 
-                # Send all detected attacks plus every 10th benign flow so the live UI stays responsive
-                if result["isAttack"] or (self.flows_captured % 10 == 0):
-                    alert_payload = {
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
-                        "srcIp": src_ip,
-                        "dstIp": dst_ip,
-                        "srcPort": int(features["L4_SRC_PORT"]),
-                        "dstPort": int(features["L4_DST_PORT"]),
-                        "protocol": int(features["PROTOCOL"]),
-                        "attackCategory": result["attackCategory"],
-                        "isAttack": result["isAttack"],
-                        "confidence": result["confidence"],
-                        "source": "LIVE",
-                        "rawFlow": features,
-                    }
-                    self.webhook.send_alert(alert_payload)
+                # Forward every captured flow (both benign and attack) to the live dashboard
+                alert_payload = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "srcIp": src_ip,
+                    "dstIp": dst_ip,
+                    "srcPort": int(features["L4_SRC_PORT"]),
+                    "dstPort": int(features["L4_DST_PORT"]),
+                    "protocol": int(features["PROTOCOL"]),
+                    "attackCategory": attack_category,
+                    "isAttack": is_attack,
+                    "confidence": confidence,
+                    "source": "LIVE",
+                    "rawFlow": features,
+                }
+                self.webhook.send_alert(alert_payload)
 
         except Exception as exc:
             self.last_error = str(exc)
@@ -335,3 +448,4 @@ class LiveCaptureManager:
         finally:
             self.running = False
             self.window_buffer.stop()
+            self.source_context.clear()
