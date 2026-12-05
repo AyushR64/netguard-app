@@ -393,6 +393,7 @@ class LiveCaptureManager:
                 idle_timeout=5,
                 active_timeout=15,
                 statistical_analysis=True,
+                accounting_mode=1,
                 n_meters=1,
             )
 
