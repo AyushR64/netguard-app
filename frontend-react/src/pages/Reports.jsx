@@ -144,7 +144,7 @@ export default function Reports() {
                 type="datetime-local"
                 value={filters.startDate}
                 onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500"
               />
             </div>
             <div>
@@ -153,7 +153,7 @@ export default function Reports() {
                 type="datetime-local"
                 value={filters.endDate}
                 onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500"
               />
             </div>
             <div>
@@ -161,7 +161,7 @@ export default function Reports() {
               <select
                 value={filters.category}
                 onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -175,7 +175,7 @@ export default function Reports() {
               <select
                 value={filters.source}
                 onChange={(e) => setFilters({ ...filters, source: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500"
               >
                 <option value="ALL">ALL</option>
                 <option value="LIVE">LIVE</option>
@@ -189,7 +189,7 @@ export default function Reports() {
                 placeholder="e.g. 192.168."
                 value={filters.srcIp}
                 onChange={(e) => setFilters({ ...filters, srcIp: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white font-mono focus:outline-none focus:border-cyan-500"
               />
             </div>
             <div className="flex items-center gap-2">
