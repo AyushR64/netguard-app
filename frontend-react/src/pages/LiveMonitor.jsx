@@ -18,7 +18,7 @@ import {
   Square,
   TrendingUp,
 } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 import { createStompClient } from '../api/wsClient';
 import { useAuth } from '../context/AuthContext';
 
@@ -36,9 +36,13 @@ export default function LiveMonitor() {
   const [latestForecast, setLatestForecast] = useState(null);
   const [blockedIps, setBlockedIps] = useState(() => new Set());
   const [blockingIps, setBlockingIps] = useState(() => new Set());
+  const [feedPaused, setFeedPaused] = useState(false);
+  const [pausedCount, setPausedCount] = useState(0);
 
   const stompRef = useRef(null);
   const blockedIpsRef = useRef(new Set());
+  const pausedRef = useRef(false);
+  const pausedQueueRef = useRef([]);
 
   const updateBlockedIps = (nextSet) => {
     blockedIpsRef.current = nextSet;
@@ -89,9 +93,7 @@ export default function LiveMonitor() {
       } catch (err) {
         setFeedback({
           type: 'error',
-          text:
-            err.response?.data?.error ||
-            'Could not reach ML service. Confirm FastAPI is running on port 8000.',
+          text: apiErrorMessage(err, 'Could not reach ML service. Confirm FastAPI is running on port 8000.'),
         });
       }
     };
@@ -102,6 +104,13 @@ export default function LiveMonitor() {
       onConnectChange: (connected) => setWsConnected(connected),
       onAlert: (alert) => {
         if (blockedIpsRef.current.has(alert.srcIp)) {
+          return;
+        }
+        if (pausedRef.current) {
+          if (pausedQueueRef.current.length < 500) {
+            pausedQueueRef.current.push(alert);
+            setPausedCount(pausedQueueRef.current.length);
+          }
           return;
         }
         setAlerts((prev) => [alert, ...prev].slice(0, 100));
@@ -130,7 +139,7 @@ export default function LiveMonitor() {
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || 'Failed to start monitoring.',
+        text: apiErrorMessage(err, 'Failed to start monitoring.'),
       });
     } finally {
       setBusy(false);
@@ -147,11 +156,33 @@ export default function LiveMonitor() {
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || 'Failed to stop monitoring.',
+        text: apiErrorMessage(err, 'Failed to stop monitoring.'),
       });
     } finally {
       setBusy(false);
     }
+  };
+
+  const toggleFeedPause = () => {
+    if (pausedRef.current) {
+      pausedRef.current = false;
+      const queued = pausedQueueRef.current;
+      pausedQueueRef.current = [];
+      setPausedCount(0);
+      setFeedPaused(false);
+      if (queued.length > 0) {
+        setAlerts((prev) => [...queued.reverse(), ...prev].slice(0, 100));
+      }
+    } else {
+      pausedRef.current = true;
+      setFeedPaused(true);
+    }
+  };
+
+  const clearFeed = () => {
+    pausedQueueRef.current = [];
+    setPausedCount(0);
+    setAlerts([]);
   };
 
   const handleQuickBlock = async (ip, category) => {
@@ -180,7 +211,7 @@ export default function LiveMonitor() {
     } catch (err) {
       setFeedback({
         type: 'error',
-        text: err.response?.data?.error || `Failed to block ${ip}`,
+        text: apiErrorMessage(err, `Failed to block ${ip}`),
       });
     } finally {
       setBlockingIps((prev) => {
@@ -420,13 +451,30 @@ export default function LiveMonitor() {
           <h3 className="text-base font-semibold text-white flex items-center gap-2">
             <Activity className="w-4 h-4 text-cyan-400" />
             Live Flow Detections (Latest {alerts.length} / 100)
+            {feedPaused && pausedCount > 0 && (
+              <span className="ml-2 text-xs font-normal text-amber-300">
+                Paused — {pausedCount} queued
+              </span>
+            )}
           </h3>
-          <button
-            onClick={() => setAlerts([])}
-            className="text-xs text-slate-400 hover:text-white"
-          >
-            Clear Feed
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={toggleFeedPause}
+              className={`text-xs font-medium px-2.5 py-1 rounded border transition ${
+                feedPaused
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                  : 'text-slate-400 hover:text-white border-slate-700 hover:border-slate-500'
+              }`}
+            >
+              {feedPaused ? 'Resume Feed' : 'Pause Feed'}
+            </button>
+            <button
+              onClick={clearFeed}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              Clear Feed
+            </button>
+          </div>
         </div>
 
         <div className="overflow-x-auto max-h-96 overflow-y-auto">

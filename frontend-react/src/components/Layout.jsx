@@ -44,7 +44,7 @@ export default function Layout() {
   ];
 
   return (
-    <div className="min-h-screen flex bg-slate-950 text-slate-100">
+    <div className="min-h-screen flex bg-grid text-slate-100">
       {/* Mobile dark backdrop */}
       {mobileOpen && (
         <div

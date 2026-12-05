@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ShieldBan, ShieldCheck } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 
 export default function Firewall() {
   const [records, setRecords] = useState([]);
@@ -13,7 +13,7 @@ export default function Firewall() {
       const res = await api.get('/firewall');
       setRecords(res.data || []);
     } catch (err) {
-      setMessage({ type: 'error', text: err.response?.data?.error || 'Could not load firewall list.' });
+      setMessage({ type: 'error', text: apiErrorMessage(err, 'Could not load firewall list.') });
     }
   };
 
@@ -31,7 +31,7 @@ export default function Firewall() {
       setReason('');
       loadList();
     } catch (err) {
-      setMessage({ type: 'error', text: err.response?.data?.error || 'Block request failed.' });
+      setMessage({ type: 'error', text: apiErrorMessage(err, 'Block request failed.') });
     }
   };
 
@@ -42,7 +42,7 @@ export default function Firewall() {
       setMessage({ type: 'success', text: `${ip}: ${res.data.firewallMessage}` });
       loadList();
     } catch (err) {
-      setMessage({ type: 'error', text: err.response?.data?.error || 'Unblock request failed.' });
+      setMessage({ type: 'error', text: apiErrorMessage(err, 'Unblock request failed.') });
     }
   };
 

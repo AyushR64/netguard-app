@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, FileSpreadsheet, ShieldAlert, Upload } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 
 export default function CsvAnalyzer() {
   const [file, setFile] = useState(null);
@@ -40,7 +40,7 @@ export default function CsvAnalyzer() {
       setResult(res.data);
       fetchJobs();
     } catch (err) {
-      setError(err.response?.data?.error || 'CSV analysis failed.');
+      setError(apiErrorMessage(err, 'CSV analysis failed.'));
     } finally {
       setLoading(false);
     }

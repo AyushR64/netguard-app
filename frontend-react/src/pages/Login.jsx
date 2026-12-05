@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   Info,
 } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -91,9 +91,7 @@ export default function Login() {
         setConfirmPassword('');
       } catch (err) {
         setError(
-          err.response?.data?.error ||
-            err.response?.data?.message ||
-            'Sign up failed. Please try a different username.'
+          apiErrorMessage(err, 'Sign up failed. Please try a different username.')
         );
       } finally {
         setLoading(false);
@@ -107,25 +105,25 @@ export default function Login() {
       navigate('/dashboard');
     } catch (err) {
       setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
-          'Login failed. Check credentials or backend status.'
+        apiErrorMessage(err, 'Login failed. Check credentials or backend status.')
       );
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="relative min-h-screen flex items-center justify-center bg-slate-950 p-4 overflow-hidden">
-      {/* Ambient background glow */}
-      <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl animate-float pointer-events-none" />
-      <div
-        className="absolute -bottom-32 -right-32 w-96 h-96 rounded-full bg-indigo-500/10 blur-3xl animate-float pointer-events-none"
-        style={{ animationDelay: '2.5s' }}
-      />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,#020617_75%)] pointer-events-none" />
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
 
+  return (
+    <div
+      className="relative min-h-screen flex items-center justify-center bg-grid-auth p-4 overflow-hidden"
+      onMouseMove={handleMouseMove}
+    >
+      <div className="grid-glow" aria-hidden="true" />
       <div className="relative w-full max-w-md bg-slate-900/90 backdrop-blur border border-slate-800 rounded-2xl p-8 shadow-2xl page-enter transition-shadow duration-300 hover:shadow-cyan-500/10">
         <div className="flex flex-col items-center mb-6">
           <div className="p-3 rounded-xl bg-cyan-500/15 text-cyan-400 mb-3 animate-float">
@@ -166,13 +164,13 @@ export default function Login() {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-sm">
+          <div className="mb-4 p-3 rounded-lg bg-red-500/15 border border-red-500/40 text-red-300 text-sm animate-fade-in">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="mb-4 p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-sm flex items-start gap-2">
+          <div className="mb-4 p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-sm flex items-start gap-2 animate-fade-in">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{success}</span>
           </div>
@@ -180,7 +178,7 @@ export default function Login() {
 
         {mode === 'signup' &&
           (needsSetup ? (
-            <div className="mb-4 p-3 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-200 text-xs flex items-start gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-200 text-xs flex items-start gap-2 animate-fade-in">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-purple-400" />
               <span>
                 <strong>First-Time Setup:</strong> No accounts exist yet. This first account will
@@ -188,7 +186,7 @@ export default function Login() {
               </span>
             </div>
           ) : (
-            <div className="mb-4 p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-xs flex items-start gap-2">
+            <div className="mb-4 p-3 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 text-xs flex items-start gap-2 animate-fade-in">
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
               <span>
                 New accounts are registered with the <strong>ANALYST</strong> role and require{' '}
@@ -197,7 +195,11 @@ export default function Login() {
             </div>
           ))}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          key={mode}
+          onSubmit={handleSubmit}
+          className="space-y-4 animate-mode-swap"
+        >
           <div>
             <label className="block text-sm text-slate-300 mb-1.5">Username</label>
             <div className="relative">

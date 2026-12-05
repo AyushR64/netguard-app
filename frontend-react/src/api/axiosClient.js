@@ -26,4 +26,11 @@ api.interceptors.response.use(
   }
 );
 
+export function apiErrorMessage(err, fallback = 'Something went wrong.') {
+  const data = err?.response?.data;
+  const pick = (v) => (typeof v === 'string' ? v : v?.message);
+  if (typeof data === 'string') return data;
+  return pick(data?.error) || pick(data?.message) || pick(data?.detail) || fallback;
+}
+
 export default api;

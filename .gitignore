@@ -34,3 +34,5 @@ ml-service/artifacts/*.pt
 # Runtime logs
 logs/
 logs
+simulations/
+simulations

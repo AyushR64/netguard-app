@@ -10,7 +10,7 @@ import {
   UserX,
   XCircle,
 } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
 export default function Users() {
@@ -31,7 +31,7 @@ export default function Users() {
     } catch (err) {
       setStatus({
         type: 'error',
-        text: err.response?.data?.error || err.response?.data?.message || 'Could not load users.',
+        text: apiErrorMessage(err, 'Could not load users.'),
       });
     } finally {
       setLoading(false);
@@ -57,7 +57,7 @@ export default function Users() {
     } catch (err) {
       setStatus({
         type: 'error',
-        text: err.response?.data?.error || err.response?.data?.message || 'Could not create user.',
+        text: apiErrorMessage(err, 'Could not create user.'),
       });
     }
   };
@@ -76,9 +76,7 @@ export default function Users() {
       setStatus({
         type: 'error',
         text:
-          err.response?.data?.error ||
-          err.response?.data?.message ||
-          `Failed to approve "${target.username}".`,
+          apiErrorMessage(err, `Failed to approve "${target.username}".`),
       });
     } finally {
       setBusyId(null);
@@ -101,9 +99,7 @@ export default function Users() {
       setStatus({
         type: 'error',
         text:
-          err.response?.data?.error ||
-          err.response?.data?.message ||
-          `Failed to update "${target.username}".`,
+          apiErrorMessage(err, `Failed to update "${target.username}".`),
       });
     } finally {
       setBusyId(null);
@@ -129,9 +125,7 @@ export default function Users() {
       setStatus({
         type: 'error',
         text:
-          err.response?.data?.error ||
-          err.response?.data?.message ||
-          `Failed to remove "${target.username}".`,
+          apiErrorMessage(err, `Failed to remove "${target.username}".`),
       });
     } finally {
       setBusyId(null);
@@ -152,9 +146,7 @@ export default function Users() {
       setStatus({
         type: 'error',
         text:
-          err.response?.data?.error ||
-          err.response?.data?.message ||
-          `Failed to change role for "${target.username}".`,
+          apiErrorMessage(err, `Failed to change role for "${target.username}".`),
       });
     } finally {
       setBusyId(null);

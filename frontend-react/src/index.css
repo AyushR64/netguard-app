@@ -7,8 +7,60 @@ body {
 }
 
 html {
-  font-size: 112.5%;
+  font-size: 18px;
   scroll-behavior: smooth;
+}
+
+/* Subtle cyan grid backdrop for full-page containers */
+.bg-grid {
+  background-color: #020617;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Dense blueprint-style grid for auth pages — static, aligned to all edges */
+.bg-grid-auth {
+  background-color: #020617;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(rgba(34, 211, 238, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.09) 1px, transparent 1px);
+  background-size:
+    100% calc(100vmin / 40),
+    calc(100vmin / 40) 100%,
+    100% calc(100vmin / 10),
+    calc(100vmin / 10) 100%;
+}
+
+/* Bright copy of the grid masked to a soft circle that follows the cursor,
+   so grid corners glow near the pointer */
+.grid-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.35) 1px, transparent 1px),
+    linear-gradient(rgba(165, 243, 252, 0.55) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(165, 243, 252, 0.55) 1px, transparent 1px);
+  background-size:
+    100% calc(100vmin / 40),
+    calc(100vmin / 40) 100%,
+    100% calc(100vmin / 10),
+    calc(100vmin / 10) 100%;
+  -webkit-mask-image: radial-gradient(
+    circle 240px at var(--mx, 50%) var(--my, 50%),
+    #000 0%,
+    transparent 70%
+  );
+  mask-image: radial-gradient(
+    circle 240px at var(--mx, 50%) var(--my, 50%),
+    #000 0%,
+    transparent 70%
+  );
 }
 
 ::selection {
@@ -100,6 +152,21 @@ main .rounded-xl.border:hover {
 /* New table rows (e.g. live alert feed) fade in softly */
 main tbody tr {
   animation: fade-in 0.3s ease backwards;
+}
+
+@keyframes mode-swap {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-mode-swap {
+  animation: mode-swap 0.5s cubic-bezier(0.22, 0.9, 0.32, 1);
 }
 
 .animate-fade-in {

@@ -15,7 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Activity, AlertTriangle, Cpu, RefreshCw, ShieldAlert, ShieldBan } from 'lucide-react';
-import api from '../api/axiosClient';
+import api, { apiErrorMessage } from '../api/axiosClient';
 
 const PIE_COLORS = ['#ef4444', '#f97316', '#eab308', '#a855f7', '#ec4899', '#06b6d4'];
 
@@ -31,7 +31,7 @@ export default function Dashboard() {
       const res = await api.get('/dashboard/summary');
       setData(res.data);
     } catch (err) {
-      setError(err.response?.data?.error || 'Could not load dashboard metrics.');
+      setError(apiErrorMessage(err, 'Could not load dashboard metrics.'));
     } finally {
       setLoading(false);
     }
